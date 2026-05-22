@@ -1,23 +1,28 @@
 use std::collections::BTreeMap;
 
+use crate::mathutil::{Vector2i, make_vec2i};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Blocks {
     AIR,
     DIRT,
     STONE,
 }
+pub const CHUNK_WIDTH:i32=16;
+pub const CHUNK_HEIGHT:i32=256;
+pub const CHUNK_LENGTH:i32=16;
 #[derive(Clone)]
 pub struct Chunk{
     pub x: i32,
     pub z: i32,
-    blocks: [[[Blocks;16];256];16],
+    blocks: [[[Blocks;CHUNK_WIDTH as usize];CHUNK_HEIGHT as usize];CHUNK_LENGTH as usize],
 }
 impl Chunk {
     pub fn new(x: i32, z: i32) -> Self {
         Self {
             x,
             z,
-            blocks: [[[Blocks::AIR; 16]; 256]; 16],
+            blocks: [[[Blocks::AIR; CHUNK_WIDTH as usize]; CHUNK_HEIGHT as usize]; CHUNK_LENGTH as usize],
         }
     }
     pub fn generate(&mut self) {
@@ -38,11 +43,13 @@ impl Chunk {
 }
 pub struct World{
     pub chunks: BTreeMap<(i32, i32), Chunk>,
+    pub dirty_chunks:Vec<Vector2i>
 }
 impl World {
     pub fn new() -> Self {
         Self {
             chunks: BTreeMap::new(),
+            dirty_chunks: Vec::new(),
         }
     }
     pub fn get_block(&self, x: i32, y: i32, z: i32) -> Option<Blocks> {
@@ -71,6 +78,10 @@ impl World {
             chunk.generate();
             chunk
         }).blocks[local_x][local_y][local_z] = block;
+	self.dirty_chunks.push(make_vec2i(chunk_x, chunk_z));
+    }
+    pub fn get_dirty_chunks(&mut self)->Vec<Vector2i>{
+	self.dirty_chunks.drain(0..self.dirty_chunks.len()).collect()
     }
     pub fn init_genereate(&mut self){
         for x in -1..2 {

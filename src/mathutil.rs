@@ -37,13 +37,13 @@ macro_rules! implement_addsub {
     };
 }
 #[derive(Clone, Debug, PartialEq, PartialOrd)]
-pub struct Vector3f{
+pub struct Vector3fDeprecated{
     pub x: f32,
     pub y: f32,
     pub z: f32,
 }
-implement_addsub!(Vector3f,x,y,z);
-impl Vector3f {
+implement_addsub!(Vector3fDeprecated,x,y,z);
+impl Vector3fDeprecated {
     pub fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
     }
@@ -68,14 +68,14 @@ impl Vector3f {
         }
     }
 }
-impl Into<[f32;3]> for Vector3f {
+impl Into<[f32;3]> for Vector3fDeprecated {
     fn into(self) -> [f32;3] {
         [self.x, self.y, self.z]
     }
 }
-impl From<[f32;3]> for Vector3f {
+impl From<[f32;3]> for Vector3fDeprecated {
     fn from(value: [f32;3]) -> Self {
-        Vector3f { x: value[0], y: value[1], z: value[2] }
+        Vector3fDeprecated { x: value[0], y: value[1], z: value[2] }
     }
 }
 pub struct Vector2f{
@@ -110,20 +110,33 @@ impl From<[f32;2]> for Vector2f {
     }
 }
 #[derive(Clone, Debug, PartialEq, PartialOrd)]
-pub struct Matrix4f{
+pub struct Matrix4fDeprecated{
     pub m: [[f32; 4]; 4],
 }
-impl Into<[[f32;4];4]> for Matrix4f {
+impl Into<[[f32;4];4]> for Matrix4fDeprecated {
     fn into(self) -> [[f32;4];4] {
         self.m
     }
 }
-impl From<[[f32;4];4]> for Matrix4f {
+impl From<[[f32;4];4]> for Matrix4fDeprecated {
     fn from(value: [[f32;4];4]) -> Self {
-        Matrix4f { m: value }
+        Matrix4fDeprecated { m: value }
     }
 }
 
-pub type Vector3=Array1<f32>;
-pub type Matrix4=Array2<f32>;
-pub type Matrix3=Array2<f32>;
+pub type Vector3f=Array1<f32>;
+pub fn make_vec3(x:f32,y:f32,z:f32)->Vector3f{
+    Vector3f::from(vec![x,y,z])
+}
+pub type Matrix4f=Array2<f32>;
+pub fn make_mat4(mat:[[f32;4];4])->Matrix4f{
+    Matrix4f::from(mat.to_vec())
+}
+pub type Matrix3f=Array2<f32>;
+pub fn make_mat3(mat:[[f32;3];3])->Matrix3f{
+    Matrix3f::from(mat.to_vec())
+}
+pub type Vector2i=Array1<i32>;
+pub fn make_vec2i(x:i32,y:i32)->Vector2i{
+    Vector2i::from(vec![x,y])
+}
