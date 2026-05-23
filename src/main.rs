@@ -19,6 +19,7 @@ use crate::mathutil::Vector3f;
 
 struct MCMimickApp{
     window:Window,
+    
     texture_manager:TextureManager,
     // world
     world: world::World,

@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fs::OpenOptions, io::{Cursor, Read}};
 
-use glium::{Texture2d, glutin::surface::WindowSurface, texture::texture2d};
+use glium::{Texture2d, glutin::surface::WindowSurface, texture::texture2d, uniforms::{MagnifySamplerFilter, MinifySamplerFilter, Sampler}};
 
 pub struct TextureManager {
     textures:BTreeMap<String, texture2d::Texture2d>,
@@ -9,16 +9,25 @@ impl TextureManager {
     pub fn new(display:&glium::Display<WindowSurface>) -> Self {
 	let mut texman=Self { textures:BTreeMap::new() };
 	// 初始化
-	let texture=load_into_texture2d("dirt.png", display);
-	texman.set_texture("dirt", texture);
+	texman.load_texture("dirt.png","dirt", display);
+	texman.load_texture("stone.png","stone", display);
 	texman
     }
-
+    pub fn load_texture(&mut self, path:&str, name:&str, display:&glium::Display<WindowSurface>){
+	let texture=load_into_texture2d(path, display);
+	self.set_texture(name, texture);
+    }
     pub fn set_texture(&mut self, name: &str, texture: texture2d::Texture2d) {
         self.textures.insert(name.to_string(), texture);
     }
     pub fn get_texture(&self, name: &str) -> Option<&texture2d::Texture2d> {
         self.textures.get(name)
+    }
+    pub fn get_sampler(&self, name:&str)-> Option<Sampler<'_,Texture2d>>{
+	let Some(text)=self.textures.get(name)else{
+	    return None;
+	};
+	Some(Sampler::new(text).magnify_filter(MagnifySamplerFilter::Nearest).minify_filter(MinifySamplerFilter::Nearest).wrap_function(glium::uniforms::SamplerWrapFunction::Repeat))
     }
 }
 

@@ -32,7 +32,7 @@ impl Chunk {
                     if y < 2 {
                         self.blocks[x][y][z] = Blocks::STONE;
                     } else if y < 3 {
-                        self.blocks[x][y][z] = Blocks::DIRT;
+                        self.blocks[x][y][z] = if rand::random() {Blocks::DIRT}else{Blocks::AIR};
                     } else {
                         self.blocks[x][y][z] = Blocks::AIR;
                     }
@@ -92,7 +92,7 @@ impl World {
                     chunk.generate();
                     chunk
                 });
-
+		self.dirty_chunks.push(Vector2i::new(x, z));
             }
         }
     }

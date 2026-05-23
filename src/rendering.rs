@@ -1,8 +1,10 @@
+use core::slice;
 use std::{collections::BTreeMap, fs::OpenOptions, io};
 
-use glium::{Frame, IndexBuffer, Program, Surface, glutin::{display::Display, surface::WindowSurface}, texture::texture2d};
+use glium::{Depth, DrawParameters, Frame, IndexBuffer, Program, Surface, draw_parameters, glutin::{display::Display, surface::WindowSurface}, texture::texture2d, uniforms::{AsUniformValue, MagnifySamplerFilter, MinifySamplerFilter}};
+use image::imageops::FilterType::Nearest;
 
-use crate::{MCMimickApp, mathutil::{Vector3f, make_vec3}, mesh::{Vertex, WorldMesh}, resource::TextureManager, world::{self, World}};
+use crate::{MCMimickApp, mathutil::{Matrix4f, Normalizable, Vector3f, make_vec3}, mesh::{Vertex, WorldMesh}, resource::TextureManager, world::{self, World}};
 
 pub struct Camera{
     
@@ -39,7 +41,8 @@ impl Camera {
 
     pub fn get_view_matrix(&self) -> [[f32; 4]; 4] {
         let position=self.position.as_slice().unwrap();
-        let direction=self.direction.as_slice().unwrap();
+	let d=self.direction.normalize();
+        let direction=d.as_slice().unwrap();
         let up=self.up.as_slice().unwrap();
         let f = {
             let f = direction;
@@ -81,7 +84,7 @@ impl Default for Camera {
             zfar: 1024.0,
             znear: 0.1,
 	    
-            position: make_vec3(0.0, 1.0, 0.0),
+            position: make_vec3(0.0, 4.0, 0.0),
             direction: make_vec3(1.0, -1.0, 1.0),
             up: make_vec3(0.0, 1.0, 0.0),
         }
@@ -124,7 +127,7 @@ impl GameRenderer {
     }
     pub fn render(&mut self,texture_manager:&TextureManager,world:&mut World){
 	let mut frame = self.display.draw();
-	frame.clear_color(0., 0., 0., 1.);
+	frame.clear_color_and_depth((0., 0., 0., 1.),1.0);
 	// 世界渲染部分
 	self.world_renderer.render(&mut frame,&mut self.display, texture_manager,&self.programs,world);
 	frame.finish().expect("failed creating frame");
@@ -137,11 +140,12 @@ pub struct WorldRenderer {
     camera: Camera,
     // mesh
     world_mesh:WorldMesh,
-
+    // light
+    light_direction:Vector3f
 }
 impl WorldRenderer {
     pub fn new() -> Self {
-	Self { time: 0.0, camera: Camera::default(), world_mesh: WorldMesh::new()  }
+	Self { time: 0.0, camera: Camera::default(), world_mesh: WorldMesh::new(), light_direction:Vector3f::new(-1.0, -1.0, -1.0).normalize()  }
     }
     pub fn render(&mut self,frame:&mut glium::Frame,display:&glium::Display<WindowSurface>,
 		  texture_manager:&TextureManager,programs:&BTreeMap<String,Program>,world:&mut World){
@@ -149,23 +153,26 @@ impl WorldRenderer {
 	let (verts,indices)=self.world_mesh.build_mesh(world);
 	let vertex_buffer=glium::VertexBuffer::new(display, &verts).expect("failed creating vertex buffer");
         let index_buffer=IndexBuffer::new(display, glium::index::PrimitiveType::TrianglesList,&indices).expect("failed to create index buffer");
-	let transform_matrix=[
-            [1.,0.,0.,0.],
-            [0.,1.,0.,0.],
-            [0.,0.,1.,0.],
-            [0.,0.,1.0,1.0f32],
-        ];
-
+	let transform_matrix=Matrix4f::id();
         let perspective_matrix=self.camera.get_perspective_matrix(&frame);
         let view_matrix=self.camera.get_view_matrix();
-        
-        
+        let texture=texture_manager.get_sampler("dirt").expect("failed to find the texture");
+	let parameters=DrawParameters{
+	    depth:Depth{
+		test: draw_parameters::DepthTest::IfLess,
+		write: true,
+		.. Default::default()
+	    },
+	    backface_culling:glium::BackfaceCullingMode::CullCounterClockwise,
+	    .. Default::default()
+	};
         frame.draw(&vertex_buffer, &index_buffer, programs.get("program").expect("failed to find the shader program"), &uniform! {
-            transform: transform_matrix,
+            transform: transform_matrix.to_slice(),
             perspective: perspective_matrix,
             view: view_matrix,
-            text: texture_manager.get_texture("dirt").expect("failed to find the texture")
-        }, &Default::default()).expect("failed to draw the frame");
+            text: texture,
+	    light_direction:self.light_direction.clone().to_slice()
+        }, &parameters).expect("failed to draw the frame");
         
     }
 }
