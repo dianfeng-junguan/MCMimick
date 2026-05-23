@@ -1,12 +1,21 @@
 use std::collections::BTreeMap;
 
-use crate::mathutil::{Vector2i, make_vec2i};
+use crate::{mathutil::{Vector2i, make_vec2i}, utils::Identifier};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Blocks {
+pub enum BlockState {
     AIR,
     DIRT,
     STONE,
+}
+impl BlockState {
+    pub fn get_id(&self)->Identifier{
+	match self {
+	    BlockState::DIRT=>Identifier::new("dirt"),
+	    BlockState::STONE=>Identifier::new("stone"),
+	    BlockState::AIR=>Identifier::new("air"),
+	}
+    }
 }
 pub const CHUNK_WIDTH:i32=16;
 pub const CHUNK_HEIGHT:i32=256;
@@ -15,14 +24,14 @@ pub const CHUNK_LENGTH:i32=16;
 pub struct Chunk{
     pub x: i32,
     pub z: i32,
-    blocks: [[[Blocks;CHUNK_WIDTH as usize];CHUNK_HEIGHT as usize];CHUNK_LENGTH as usize],
+    blocks: [[[BlockState;CHUNK_WIDTH as usize];CHUNK_HEIGHT as usize];CHUNK_LENGTH as usize],
 }
 impl Chunk {
     pub fn new(x: i32, z: i32) -> Self {
         Self {
             x,
             z,
-            blocks: [[[Blocks::AIR; CHUNK_WIDTH as usize]; CHUNK_HEIGHT as usize]; CHUNK_LENGTH as usize],
+            blocks: [[[BlockState::AIR; CHUNK_WIDTH as usize]; CHUNK_HEIGHT as usize]; CHUNK_LENGTH as usize],
         }
     }
     pub fn generate(&mut self) {
@@ -30,11 +39,11 @@ impl Chunk {
             for z in 0..16 {
                 for y in 0..256 {
                     if y < 2 {
-                        self.blocks[x][y][z] = Blocks::STONE;
+                        self.blocks[x][y][z] = BlockState::STONE;
                     } else if y < 3 {
-                        self.blocks[x][y][z] = if rand::random() {Blocks::DIRT}else{Blocks::AIR};
+                        self.blocks[x][y][z] = if rand::random() {BlockState::DIRT}else{BlockState::AIR};
                     } else {
-                        self.blocks[x][y][z] = Blocks::AIR;
+                        self.blocks[x][y][z] = BlockState::AIR;
                     }
                 }
             }
@@ -52,7 +61,7 @@ impl World {
             dirty_chunks: Vec::new(),
         }
     }
-    pub fn get_block(&self, x: i32, y: i32, z: i32) -> Option<Blocks> {
+    pub fn get_block(&self, x: i32, y: i32, z: i32) -> Option<BlockState> {
         let chunk_x = x.div_euclid(16);
         let chunk_z = z.div_euclid(16);
         let local_x = x.rem_euclid(16) as usize;
@@ -67,7 +76,7 @@ impl World {
             Some(chunk.blocks[local_x][local_y][local_z])
         },|chunk| Some(chunk.blocks[local_x][local_y][local_z]))
     }
-    pub fn set_block(&mut self, x: i32, y: i32, z: i32, block: Blocks) {
+    pub fn set_block(&mut self, x: i32, y: i32, z: i32, block: BlockState) {
         let chunk_x = x.div_euclid(16);
         let chunk_z = z.div_euclid(16);
         let local_x = x.rem_euclid(16) as usize;

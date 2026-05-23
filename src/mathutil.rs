@@ -123,7 +123,7 @@ impl From<[[f32;4];4]> for Matrix4fDeprecated {
         Matrix4fDeprecated { m: value }
     }
 }
-
+#[macro_export]
 macro_rules! implement_deref {
     ($struct_name:ident,$data_type:ty,$data:ident) => {
         

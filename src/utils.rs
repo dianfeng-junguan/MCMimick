@@ -2,7 +2,7 @@ use std::ops::{Deref, DerefMut};
 
 use ndarray::Array1;
 
-use crate::mathutil::{self, Vector3f, make_vec3};
+use crate::mathutil::{Vector3f, make_vec3};
 
 
 #[derive(Clone, Copy, Debug)]
@@ -86,3 +86,15 @@ impl DerefMut for BlockPos {
         &mut self.pos
     }
 }
+
+/// 标识符，表示游戏内的一个资源，包装了字符串，提供一些在字符串之上的一些功能。
+#[derive(Clone,Debug,PartialEq, Eq, PartialOrd, Ord)]
+pub struct Identifier{
+    data:String
+}
+impl Identifier {
+    pub fn new(v:&str) -> Self {
+	Self { data:v.to_string() }
+    }
+}
+implement_deref!(Identifier,String,data);
