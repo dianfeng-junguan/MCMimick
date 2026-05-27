@@ -17,7 +17,10 @@ pub struct Camera{
     pub up: Vector3f,
 }
 impl Camera {
-    
+    pub fn update_transform(&mut self, position:Vector3f, direction:Vector3f){
+        self.position=position;
+        self.direction=direction;
+    }
     pub fn get_perspective_matrix(&self, frame: &Frame) -> [[f32; 4]; 4] {
         let perspective = {
             let (width, height) = frame.get_dimensions();
@@ -40,10 +43,10 @@ impl Camera {
     }
 
     pub fn get_view_matrix(&self) -> [[f32; 4]; 4] {
-        let position=self.position.as_slice().unwrap();
+        let position=self.position.to_slice();
 	let d=self.direction.normalize();
-        let direction=d.as_slice().unwrap();
-        let up=self.up.as_slice().unwrap();
+        let direction=d.to_slice();
+        let up=self.up.to_slice();
         let f = {
             let f = direction;
             let len = f[0] * f[0] + f[1] * f[1] + f[2] * f[2];
@@ -125,12 +128,15 @@ impl GameRenderer {
     pub fn get_program(&self, name: &str) -> Option<&Program> {
         self.programs.get(name)
     }
+    pub fn update_camera(&mut self, position:Vector3f, direction:Vector3f){
+        self.world_renderer.camera.update_transform(position, direction);
+    }
     pub fn render(&mut self,texture_manager:&TextureManager,block_registry:&BlockRegistry,world:&mut World){
-	let mut frame = self.display.draw();
-	frame.clear_color_and_depth((0., 0., 0., 1.),1.0);
-	// 世界渲染部分
-	self.world_renderer.render(&mut frame,&mut self.display, texture_manager,&self.programs,block_registry,world);
-	frame.finish().expect("failed creating frame");
+        let mut frame = self.display.draw();
+        frame.clear_color_and_depth((0., 0., 0., 1.),1.0);
+        // 世界渲染部分
+        self.world_renderer.render(&mut frame,&mut self.display, texture_manager,&self.programs,block_registry,world);
+        frame.finish().expect("failed creating frame");
     }
 }
 /// WorldRenderer 用于绘制世界中的物体

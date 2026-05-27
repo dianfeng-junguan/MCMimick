@@ -36,47 +36,9 @@ macro_rules! implement_addsub {
         }
     };
 }
-#[derive(Clone, Debug, PartialEq, PartialOrd)]
-pub struct Vector3fDeprecated{
-    pub x: f32,
-    pub y: f32,
-    pub z: f32,
-}
-implement_addsub!(Vector3fDeprecated,x,y,z);
-impl Vector3fDeprecated {
-    pub fn new(x: f32, y: f32, z: f32) -> Self {
-        Self { x, y, z }
-    }
-    pub fn multiply(&mut self, value:f32){
-        self.x*=value;
-        self.y*=value;
-        self.z*=value;
-    }
-    pub fn div(&mut self, value:f32){
-        self.x/=value;
-        self.y/=value;
-        self.z/=value;
-    }
-    pub fn dot(&self, other: &Self) -> f32 {
-        self.x * other.x + self.y * other.y + self.z * other.z
-    }
-    pub fn cross(&self, other: &Self) -> Self {
-        Self {
-            x: self.y * other.z - self.z * other.y,
-            y: self.z * other.x - self.x * other.z,
-            z: self.x * other.y - self.y * other.x,
-        }
-    }
-}
-impl Into<[f32;3]> for Vector3fDeprecated {
-    fn into(self) -> [f32;3] {
-        [self.x, self.y, self.z]
-    }
-}
-impl From<[f32;3]> for Vector3fDeprecated {
-    fn from(value: [f32;3]) -> Self {
-        Vector3fDeprecated { x: value[0], y: value[1], z: value[2] }
-    }
+pub trait ScalarMultiplyDiv<T> {
+    fn multiply(&self, value:T)->Self;
+    fn div(&self, value:T)->Self;
 }
 pub struct Vector2f{
     pub x: f32,
@@ -87,16 +49,16 @@ impl Vector2f {
     pub fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
-    pub fn multiply(&mut self, value:f32){
-        self.x*=value;
-        self.y*=value;
-    }
-    pub fn div(&mut self, value:f32){
-        self.x/=value;
-        self.y/=value;
-    }
     pub fn dot(&self, other: &Self) -> f32 {
         self.x * other.x + self.y * other.y
+    }
+}
+impl ScalarMultiplyDiv<f32> for Vector2f {
+    fn multiply(&self, value:f32)->Self{
+        Self { x: self.x * value, y: self.y * value }
+    }
+    fn div(&self, value:f32)->Self{
+        Self { x: self.x / value, y: self.y / value }
     }
 }
 impl Into<[f32;2]> for Vector2f {
@@ -146,28 +108,53 @@ macro_rules! implement_deref {
 pub trait Normalizable {
     fn normalize(&self)->Self;
 }
+
 #[derive(Clone,Debug)]
 pub struct Vector3f{
-    data:Array1<f32>
+    pub x:f32,
+    pub y:f32,
+    pub z:f32,
 }
+implement_addsub!(Vector3f,x,y,z);
+
 impl Vector3f {
     pub fn new(x:f32,y:f32,z:f32) -> Self {
-	Self { data:arr1::<f32>(&[x,y,z])  }
+	Self { x, y, z }
     }
     pub fn to_slice(&self)->[f32;3]{
-	[self[0],self[1],self[2]]
+	[self.x,self.y,self.z]
     }
+    pub fn dot(&self, other: &Self) -> f32 {
+        self.x * other.x + self.y * other.y + self.z * other.z
+    }
+    pub fn cross(&self, other: &Self) -> Self {
+        Self {
+            x: self.y * other.z - self.z * other.y,
+            y: self.z * other.x - self.x * other.z,
+            z: self.x * other.y - self.y * other.x,
+        }
+    }
+    
 }
 impl Normalizable for Vector3f {
     fn normalize(&self)->Self {
-        let len=self.powi(2).sum().sqrt();
-	let mut newone=self.clone();
-	newone.data=newone.data/arr1(&[len]);
-	newone
+        let len=(self.x.powi(2) + self.y.powi(2) + self.z.powi(2)).sqrt();
+        let mut newone=self.clone();
+        newone.x/=len;
+        newone.y/=len;
+        newone.z/=len;
+        newone
     }
 }
-implement_deref!(Vector3f,Array1<f32>,data);
+impl ScalarMultiplyDiv<f32> for Vector3f {
+    fn multiply(&self, value:f32)->Self {
+        Self { x: self.x * value, y: self.y * value, z: self.z * value }
+    }
 
+    fn div(&self, value:f32)->Self {
+        Self { x: self.x / value, y: self.y / value, z: self.z / value }
+    }
+}
 pub fn make_vec3(x:f32,y:f32,z:f32)->Vector3f{
     Vector3f::new(x,y,z)
 }
@@ -221,3 +208,31 @@ implement_deref!(Vector2i,Array1<i32>,data);
 pub fn make_vec2i(x:i32,y:i32)->Vector2i{
     Vector2i::new(x,y)
 }
+
+#[derive(Clone,Debug, PartialEq)]
+pub struct EulerAngle{
+    //z
+    pub yaw:f32,
+    // y
+    pub pitch:f32,
+    // x
+    pub roll:f32
+}
+impl EulerAngle {
+    pub fn new(yaw:f32, pitch:f32, roll:f32) -> Self {
+        Self { yaw, pitch, roll }
+    }
+    pub fn by_axis(z:f32, y:f32, x:f32) -> Self {
+        Self { yaw: z, pitch: y, roll: x }
+    }
+    pub fn get_x(&self)->f32{
+        self.roll
+    }
+    pub fn get_y(&self)->f32{
+        self.pitch
+    }
+    pub fn get_z(&self)->f32{
+        self.yaw
+    }
+}
+implement_addsub!(EulerAngle,yaw,pitch,roll);

@@ -1,5 +1,6 @@
 #[macro_use]
 extern crate glium;
+pub mod player;
 pub mod world;
 #[macro_use]
 pub mod mathutil;
@@ -8,6 +9,7 @@ pub mod mesh;
 pub mod rendering;
 pub mod resource;
 pub mod registry;
+use core::f32;
 use std::{collections::BTreeMap, fmt::format, fs::OpenOptions, io::{self, Cursor, Read}};
 use mathutil::make_vec3;
 use registry::{BlockRegistry, BlockTexture};
@@ -18,7 +20,7 @@ use image::{EncodableLayout, GenericImageView};
 use world::{BlockState, CHUNK_HEIGHT, CHUNK_LENGTH, CHUNK_WIDTH};
 use mesh::{Vertex, WorldMesh};
 use rendering::{Camera, GameRenderer, WorldRenderer};
-use crate::mathutil::Vector3f;
+use crate::{mathutil::{EulerAngle, Vector3f}, player::Player};
 
 struct MCMimickApp{
     window:Window,
@@ -29,7 +31,9 @@ struct MCMimickApp{
     // rendering
     game_renderer:GameRenderer,
     // registry
-    block_registry:BlockRegistry
+    block_registry:BlockRegistry,
+    // player 
+    player:Player
 }
 impl MCMimickApp {
     pub fn new(display: glium::Display<WindowSurface>, window: Window) -> Self {
@@ -39,6 +43,8 @@ impl MCMimickApp {
             world: world::World::new(),
 	    game_renderer:GameRenderer::new(display),
             block_registry: BlockRegistry::new(),
+            player: Player::new(Vector3f::new(0.0, 4.0, 0.0),
+            EulerAngle::by_axis(-f32::consts::PI/4.0, -f32::consts::PI/4.0, 0.0),0.1),
         }
     }
 
@@ -59,9 +65,17 @@ impl ApplicationHandler for MCMimickApp {
                 event_loop.exit();
             },
             WindowEvent::RedrawRequested=>{
+                self.game_renderer.update_camera(self.player.position.clone(), self.player.rotation_to_direction());
                 // start drawing
-		self.game_renderer.render(&self.texture_manager,&self.block_registry, &mut self.world);
-           }
+                self.game_renderer.render(&self.texture_manager,&self.block_registry, &mut self.world);
+            },
+            WindowEvent::KeyboardInput { 
+                device_id, 
+                event, 
+                is_synthetic 
+            }=>{
+                self.player.consume_keyevent(event);
+            }
             _=>{},
         }
     }

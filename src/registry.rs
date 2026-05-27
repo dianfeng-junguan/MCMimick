@@ -86,11 +86,11 @@ impl BlockRegistry {
 	Self { definitions: Vec::new() }
     }
     pub fn register(&mut self, id:Identifier, texture:BlockTexture)->Result<(),Box<dyn std::error::Error>> {
-	if self.definitions.iter().any(|b| b.id==id) {
-	    return Err(Box::new(ReregistrationError::new("Block definition")));
-	}
-	self.definitions.push(BlockDefinition::new(id, texture));
-	Ok(())
+        if self.definitions.iter().any(|b| b.id==id) {
+            return Err(Box::new(ReregistrationError::new("Block definition")));
+        }
+        self.definitions.push(BlockDefinition::new(id, texture));
+        Ok(())
     }
     pub fn get_definition(&self, id:Identifier)->Option<&BlockDefinition>{
 	self.definitions.iter().find(|d| d.id==id)
