@@ -1,71 +1,120 @@
-use std::ops::{Add, AddAssign};
+use std::{collections::BTreeMap, ops::{Add, AddAssign}};
 
 use glium::winit::{event::KeyEvent, keyboard::{NamedKey, SmolStr}};
 
-use crate::mathutil::{EulerAngle, ScalarMultiplyDiv, Vector3f};
+use crate::{entity::Transform, mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f}, tick::Tickable};
 
 pub struct Player{
     pub position:Vector3f,
     // 绕轴旋转角度
     pub rotation:EulerAngle,
+    pub velocity:Vector3f,
 
-    pub speed:f32
+    pub speed:f32,
+
+    //
+    moving:[bool;6],
 }
-impl Default for Player {
-    fn default() -> Self {
-        Self { position: Vector3f::new(0.0, 0.0, 0.0), rotation: EulerAngle::new(0.0, 0.0, 0.0), speed: 1.0 }
+impl Tickable for Player {
+    fn tick(&mut self) {
+	let horizontal_direction=self.get_direction().multiply_respectively(1.0, 0.0, 1.0).normalize();
+        let up=Vector3f::new(0.0, 1.0, 0.0);
+	let right=horizontal_direction.cross(&up);
+	self.offset(horizontal_direction
+		    .multiply((self.moving[2] as i32-self.moving[0] as i32) as f32)
+		    .add(right.multiply((self.moving[3] as i32-self.moving[1] as i32) as f32))
+		    .add(up.multiply((self.moving[4] as i32-self.moving[5] as i32) as f32))
+		    .multiply(self.get_movement_speed())
+	);
+    }
+}
+impl Transform for Player {
+    fn get_position(&self)->Vector3f {
+        self.position.clone()
+    }
+
+    fn set_position(&mut self, position:Vector3f) {
+        self.position=position;
+    }
+
+    fn offset(&mut self, delta:Vector3f) {
+        self.position.add_assign(delta);
+    }
+
+    fn get_velocity(&self)->Vector3f {
+        self.velocity.clone()
+    }
+
+    fn set_velocity(&mut self, velocity:Vector3f) {
+        self.velocity=velocity;
+    }
+
+    fn add_velocity(&mut self, velocity:Vector3f) {
+        self.velocity.add_assign(velocity);
+    }
+
+    fn get_rotation(&self)->EulerAngle {
+        self.rotation.clone()
+    }
+
+    fn set_rotation(&mut self, rotation:EulerAngle) {
+        self.rotation=rotation;
+    }
+
+    fn rotate(&mut self, rotation:EulerAngle) {
+        self.rotation.add_assign(rotation);
+    }
+
+    fn get_direction(&self)->Vector3f {
+        let yaw = self.rotation.get_y();
+        let pitch = self.rotation.get_x();
+        let x = yaw.sin();
+        let y = yaw.cos()*pitch.sin();
+        let z = yaw.cos()*pitch.cos();
+        Vector3f::new(x, y, z)
+    }
+
+    fn get_movement_speed(&self)->f32 {
+        self.speed
+    }
+
+    fn set_movement_speed(&mut self, speed:f32) {
+        self.speed=speed;
     }
 }
 impl Player {
     pub fn new(position:Vector3f, rotation:EulerAngle, speed:f32) -> Self {
-        Self { position, rotation, speed }
-    }
-    pub fn get_forward_vector(&self)->Vector3f{
-        let yaw = self.rotation.get_y();
-        let pitch = self.rotation.get_x();
-        let x = yaw.cos() * pitch.cos();
-        let y = pitch.sin();
-        let z = yaw.sin() * pitch.cos();
-        Vector3f::new(x, y, z)
-    }
-
-    pub fn offset(&mut self,delta:Vector3f){
-        self.position += delta;
-    }
-    pub fn rotate(&mut self, delta:EulerAngle){
-        self.rotation += delta;
+        Self { position, rotation, speed, velocity: Vector3f::new(0.0, 0.0, 0.0), moving: [false;6] }
     }
     pub fn consume_keyevent(&mut self, event:KeyEvent){
+	let pressed=event.state.is_pressed();
         match event.logical_key {
             glium::winit::keyboard::Key::Named(named_key) => {
                 match named_key {
                     NamedKey::Shift=>{
-                        self.offset(Vector3f::new(0., -self.speed, 0.));
+                        self.moving[5]=pressed;
                     },
                     NamedKey::Space=>{
-                        self.offset(Vector3f::new(0., self.speed, 0.));
+                        self.moving[4]=pressed;
                     }
                     _=>{}
                 }
             },
             glium::winit::keyboard::Key::Character(character) => {
-                let forward=self.get_forward_vector();
-                match character.as_str() {
-                    "w"=>{
-                        self.offset(forward.multiply(self.speed));
-                    },
-                    "a"=>{
-                        self.offset(forward.cross(&(Vector3f::new(0.,1.,0.).multiply(self.speed))));
-                    },
-                    "s"=>{
-                        self.offset(forward.multiply(-self.speed));
-                    },
-                    "d"=>{
-                        self.offset(forward.cross(&Vector3f::new(0.,1.,0.).multiply(-self.speed)));
-                    }
-                    _=>{}
-                    
-                }
+                let forward=self.get_direction();
+		
+		let kmap=BTreeMap::from([
+		    ("w",0i32),
+		    ("a",1),
+		    ("s",2),
+		    ("d",3)
+		]);
+		let ch=kmap.get(character.as_str()).unwrap_or(&-1);
+		if *ch!=-1 {
+		    self.moving[*ch as usize]=pressed;
+		}
+		
+                
             },
             glium::winit::keyboard::Key::Unidentified(native_key) => {},
             glium::winit::keyboard::Key::Dead(_) => {},

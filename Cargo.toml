@@ -8,6 +8,7 @@ glium = "0.36.0"
 image = "=0.24"
 ndarray = "=0.17.2"
 rand = "0.10.1"
+timed = "0.2.1"
 
 [profile.dev]
 opt-level=0

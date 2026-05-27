@@ -134,7 +134,9 @@ impl Vector3f {
             z: self.x * other.y - self.y * other.x,
         }
     }
-    
+    pub fn multiply_respectively(&self, x:f32, y:f32, z:f32)->Self {
+	Self::new(self.x*x, self.y*y, self.z*z)
+    }
 }
 impl Normalizable for Vector3f {
     fn normalize(&self)->Self {

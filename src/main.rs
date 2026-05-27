@@ -2,6 +2,8 @@
 extern crate glium;
 pub mod player;
 pub mod world;
+pub mod entity;
+pub mod tick;
 #[macro_use]
 pub mod mathutil;
 pub mod utils;
@@ -10,16 +12,18 @@ pub mod rendering;
 pub mod resource;
 pub mod registry;
 use core::f32;
-use std::{collections::BTreeMap, fmt::format, fs::OpenOptions, io::{self, Cursor, Read}};
+use std::{collections::BTreeMap, fmt::format, fs::OpenOptions, io::{self, Cursor, Read}, sync::{Arc, LazyLock, Mutex}, thread, time::{self, Instant}};
 use mathutil::make_vec3;
 use registry::{BlockRegistry, BlockTexture};
 use resource::TextureManager;
+use tick::Tickable;
 use utils::{BlockPos, Direction, Identifier};
-use glium::{IndexBuffer, Program, Surface, Texture2d, backend::glutin::SimpleWindowBuilder, glutin::{ surface::WindowSurface}, index::NoIndices, texture::texture2d, uniforms::EmptyUniforms, winit::{application::ApplicationHandler, event::WindowEvent, event_loop::{self, EventLoopBuilder}, window::Window}};
+use glium::{IndexBuffer, Program, Surface, Texture2d, backend::glutin::SimpleWindowBuilder, glutin::surface::WindowSurface, index::NoIndices, texture::texture2d, uniforms::EmptyUniforms, winit::{application::ApplicationHandler, event::WindowEvent, event_loop::{self, ControlFlow, EventLoop, EventLoopBuilder}, window::Window}};
 use image::{EncodableLayout, GenericImageView};
 use world::{BlockState, CHUNK_HEIGHT, CHUNK_LENGTH, CHUNK_WIDTH};
 use mesh::{Vertex, WorldMesh};
 use rendering::{Camera, GameRenderer, WorldRenderer};
+
 use crate::{mathutil::{EulerAngle, Vector3f}, player::Player};
 
 struct MCMimickApp{
@@ -49,7 +53,7 @@ impl MCMimickApp {
     }
 
 }
-impl ApplicationHandler for MCMimickApp {
+impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
     fn resumed(&mut self, event_loop: &event_loop::ActiveEventLoop) {
         
     }
@@ -82,9 +86,24 @@ impl ApplicationHandler for MCMimickApp {
     fn about_to_wait(&mut self, event_loop: &event_loop::ActiveEventLoop) {
         self.window.request_redraw();
     }
+    fn user_event(&mut self, event_loop: &event_loop::ActiveEventLoop, event: AdditionalEvent) {
+	// 现在直接当tick事件用
+	self.player.tick();
+    }
+}
+#[derive(Clone, Debug)]
+struct AdditionalEvent {
+    
+}
+impl AdditionalEvent {
+    pub fn new() -> Self {
+	Self {  }
+    }
+
 }
 fn main() {
-    let event_loop = EventLoopBuilder::new().build().expect("failed building the event loop");
+    let event_loop = EventLoop::<AdditionalEvent>::with_user_event().build().expect("failed building the event loop");
+    let event_loop_proxy=event_loop.create_proxy();
     let (window, display)=SimpleWindowBuilder::new().build(&event_loop);
     let mut app_handler = MCMimickApp::new(display, window);
     // registry
@@ -94,6 +113,23 @@ fn main() {
     let mut world=world::World::new();
     world.init_genereate();
     app_handler.world=world;
+
+    
+    // 计时线程
+    let timer_thread=thread::spawn(move || {
+	static last_time:LazyLock<Mutex<Instant>>=LazyLock::new(|| Mutex::new(Instant::now()));
+	loop {	    
+	    let now=time::Instant::now();
+	    let mut last_time_lock=last_time.lock().unwrap();
+	    let passed_time=now.duration_since(*last_time_lock);
+	    // 10ms per tick
+	    if passed_time.as_millis()>=10{
+		event_loop_proxy.send_event(AdditionalEvent::new()).unwrap();
+		*last_time_lock=now;
+	    }
+	}
+    });
     let _ =event_loop.run_app(&mut app_handler);
+    
     println!("Hello, world!");
 }
