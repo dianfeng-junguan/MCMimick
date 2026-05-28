@@ -17,12 +17,12 @@ pub struct Player{
 }
 impl Tickable for Player {
     fn tick(&mut self) {
-	let horizontal_direction=self.get_direction().multiply_respectively(1.0, 0.0, 1.0).normalize();
+	let forward=self.get_direction().multiply_respectively(1.0, 0.0, 1.0).normalize();
         let up=Vector3f::new(0.0, 1.0, 0.0);
-	let right=horizontal_direction.cross(&up);
-	self.offset(horizontal_direction
-		    .multiply((self.moving[2] as i32-self.moving[0] as i32) as f32)
-		    .add(right.multiply((self.moving[3] as i32-self.moving[1] as i32) as f32))
+	let right=forward.cross(&up);
+	self.offset(forward
+		    .multiply((self.moving[0] as i32-self.moving[2] as i32) as f32)
+		    .add(right.multiply((self.moving[1] as i32-self.moving[3] as i32) as f32))
 		    .add(up.multiply((self.moving[4] as i32-self.moving[5] as i32) as f32))
 		    .multiply(self.get_movement_speed())
 	);
@@ -109,7 +109,7 @@ impl Player {
 		    ("s",2),
 		    ("d",3)
 		]);
-		let ch=kmap.get(character.as_str()).unwrap_or(&-1);
+		let ch=kmap.get(character.to_ascii_lowercase().as_str()).unwrap_or(&-1);
 		if *ch!=-1 {
 		    self.moving[*ch as usize]=pressed;
 		}
@@ -120,11 +120,9 @@ impl Player {
             glium::winit::keyboard::Key::Dead(_) => {},
         }
     }
-    pub fn rotation_to_direction(&self)->Vector3f{
-        let (yaw, pitch) = (self.rotation.get_y(), self.rotation.get_x());
-        let x = yaw.cos() * pitch.cos();
-        let y = pitch.sin();
-        let z = yaw.sin() * pitch.cos();
-        Vector3f::new(x, y, z)
+    pub fn consume_mouse_move(&mut self, delta_x:f32, delta_y:f32){
+        let sensitivity=0.002;
+        self.rotation.set_y(self.rotation.get_y()+delta_x*sensitivity);
+        self.rotation.set_x((self.rotation.get_x()-delta_y*sensitivity).clamp(-std::f32::consts::FRAC_PI_2+0.01, std::f32::consts::FRAC_PI_2-0.01));
     }
 }

@@ -236,5 +236,14 @@ impl EulerAngle {
     pub fn get_z(&self)->f32{
         self.yaw
     }
+    pub fn set_x(&mut self, x:f32) {
+        self.roll = x;
+    }
+    pub fn set_y(&mut self, y:f32) {
+        self.pitch = y;
+    }
+    pub fn set_z(&mut self, z:f32) {
+        self.yaw = z;
+    }
 }
 implement_addsub!(EulerAngle,yaw,pitch,roll);

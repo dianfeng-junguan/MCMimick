@@ -18,13 +18,13 @@ use registry::{BlockRegistry, BlockTexture};
 use resource::TextureManager;
 use tick::Tickable;
 use utils::{BlockPos, Direction, Identifier};
-use glium::{IndexBuffer, Program, Surface, Texture2d, backend::glutin::SimpleWindowBuilder, glutin::surface::WindowSurface, index::NoIndices, texture::texture2d, uniforms::EmptyUniforms, winit::{application::ApplicationHandler, event::WindowEvent, event_loop::{self, ControlFlow, EventLoop, EventLoopBuilder}, window::Window}};
+use glium::{IndexBuffer, Program, Surface, Texture2d, backend::glutin::SimpleWindowBuilder, glutin::surface::WindowSurface, index::NoIndices, texture::texture2d, uniforms::EmptyUniforms, winit::{application::ApplicationHandler, event::WindowEvent, event_loop::{self, ControlFlow, EventLoop, EventLoopBuilder}, keyboard::{Key, NamedKey}, window::Window}};
 use image::{EncodableLayout, GenericImageView};
 use world::{BlockState, CHUNK_HEIGHT, CHUNK_LENGTH, CHUNK_WIDTH};
 use mesh::{Vertex, WorldMesh};
 use rendering::{Camera, GameRenderer, WorldRenderer};
 
-use crate::{mathutil::{EulerAngle, Vector3f}, player::Player};
+use crate::{entity::Transform, mathutil::{EulerAngle, Vector3f}, player::Player};
 
 struct MCMimickApp{
     window:Window,
@@ -69,7 +69,7 @@ impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
                 event_loop.exit();
             },
             WindowEvent::RedrawRequested=>{
-                self.game_renderer.update_camera(self.player.position.clone(), self.player.rotation_to_direction());
+                self.game_renderer.update_camera(self.player.position.clone(), self.player.get_direction());
                 // start drawing
                 self.game_renderer.render(&self.texture_manager,&self.block_registry, &mut self.world);
             },
@@ -78,8 +78,28 @@ impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
                 event, 
                 is_synthetic 
             }=>{
+                match event.logical_key {
+                    Key::Named(named_key)=>{
+                        match named_key {
+                            NamedKey::Escape=>{
+                                event_loop.exit();
+                            },
+                            _=>{}
+                        }
+                    },
+                    _=>{}
+                }
                 self.player.consume_keyevent(event);
-            }
+            },
+            WindowEvent::CursorMoved { device_id, position }=>{
+                let center_x=self.window.inner_size().width as f32/2.0;
+                let center_y=self.window.inner_size().height as f32/2.0;
+                let delta_x=position.x as f32-center_x;
+                let delta_y=position.y as f32-center_y;
+                self.player.consume_mouse_move(delta_x, delta_y);
+                // 将光标重新放回中心
+                self.window.set_cursor_position(glium::winit::dpi::PhysicalPosition::new(center_x, center_y)).expect("failed to recenter the cursor");
+            },
             _=>{},
         }
     }
@@ -91,13 +111,17 @@ impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
 	self.player.tick();
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum AdditionalEventType{
+    Tick
+}
 #[derive(Clone, Debug)]
 struct AdditionalEvent {
-    
+    event_type:AdditionalEventType
 }
 impl AdditionalEvent {
     pub fn new() -> Self {
-	Self {  }
+	Self { event_type: AdditionalEventType::Tick  }
     }
 
 }
