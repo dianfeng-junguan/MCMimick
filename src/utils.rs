@@ -58,13 +58,13 @@ impl BlockPos {
     pub fn new(x:i32,y:i32,z:i32) -> Self {
 	Self { pos: ndarray::arr1(&[x,y,z])  }
     }
-    pub fn getX(&self)->i32{self.pos[0]}
-    pub fn getY(&self)->i32{self.pos[1]}
-    pub fn getZ(&self)->i32{self.pos[2]}
+    pub fn get_x(&self)->i32{self.pos[0]}
+    pub fn get_y(&self)->i32{self.pos[1]}
+    pub fn get_z(&self)->i32{self.pos[2]}
     
-    pub fn setX(&mut self,v:i32){self.pos[0]=v;}
-    pub fn setY(&mut self,v:i32){self.pos[1]=v;}
-    pub fn setZ(&mut self,v:i32){self.pos[2]=v;}
+    pub fn set_x(&mut self,v:i32){self.pos[0]=v;}
+    pub fn set_y(&mut self,v:i32){self.pos[1]=v;}
+    pub fn set_z(&mut self,v:i32){self.pos[2]=v;}
     pub fn offset(&self,d:Direction)->Self{
 	let dvec:Array1<i32>=d.into();
 	let newpos=&self.pos+&dvec;

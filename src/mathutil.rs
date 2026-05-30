@@ -205,6 +205,18 @@ impl Vector2i {
 	Self { data: arr1(&[x,y]) }
     }
 
+    pub fn get_x(&self)->i32{
+        self.data[0]
+    }
+    pub fn get_y(&self)->i32{
+        self.data[1]
+    }
+    pub fn set_x(&mut self, x:i32) {
+        self.data[0] = x;
+    }
+    pub fn set_y(&mut self, y:i32) {
+        self.data[1] = y;
+    }
 }
 implement_deref!(Vector2i,Array1<i32>,data);
 pub fn make_vec2i(x:i32,y:i32)->Vector2i{
@@ -244,6 +256,9 @@ impl EulerAngle {
     }
     pub fn set_z(&mut self, z:f32) {
         self.yaw = z;
+    }
+    pub fn rotate(&self, x:f32, y:f32, z:f32)->Self {
+        Self { yaw: self.yaw+z, pitch: self.pitch+y, roll: self.roll+x }
     }
 }
 implement_addsub!(EulerAngle,yaw,pitch,roll);

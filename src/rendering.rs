@@ -136,6 +136,8 @@ impl GameRenderer {
         frame.clear_color_and_depth((0., 0., 0., 1.),1.0);
         // 世界渲染部分
         self.world_renderer.render(&mut frame,&mut self.display, texture_manager,&self.programs,block_registry,world);
+        // gui
+        
         frame.finish().expect("failed creating frame");
     }
 }

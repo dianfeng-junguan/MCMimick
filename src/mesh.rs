@@ -49,14 +49,15 @@ impl ChunkMesh {
 	for x in  0..CHUNK_WIDTH{
 	    for y in 0..CHUNK_HEIGHT{
 		for z in 0..CHUNK_LENGTH{
-		    let block=world.get_block(x, y, z).unwrap();
+			let blockpos=BlockPos::new(x+self.position.get_x()*CHUNK_WIDTH, y, z+self.position.get_y()*CHUNK_LENGTH);
+		    let block=world.get_block(blockpos.get_x(), blockpos.get_y(), blockpos.get_z()).unwrap();
 		    if block==BlockState::AIR {
 			continue;
 		    }
 		    
 		    for d in utils::get_directions(){
-			let neighborpos=BlockPos::new(x, y, z).offset(d);
-			if world.get_block(neighborpos.getX(), neighborpos.getY(), neighborpos.getZ()).map_or(false, |blks| blks==BlockState::AIR){
+			let neighborpos=blockpos.offset(d);
+			if world.get_block(neighborpos.get_x(), neighborpos.get_y(), neighborpos.get_z()).map_or(false, |blks| blks==BlockState::AIR){
 			    // air, draw the face
 			    let (face,inds)=get_face_vertex(d);
 			    let block_def=block_registry.get_definition(block.get_id()).unwrap();

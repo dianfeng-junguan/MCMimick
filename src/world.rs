@@ -101,7 +101,7 @@ impl World {
                     chunk.generate();
                     chunk
                 });
-		self.dirty_chunks.push(Vector2i::new(x, z));
+		        self.dirty_chunks.push(Vector2i::new(x, z));
             }
         }
     }

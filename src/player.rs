@@ -17,15 +17,16 @@ pub struct Player{
 }
 impl Tickable for Player {
     fn tick(&mut self) {
-	let forward=self.get_direction().multiply_respectively(1.0, 0.0, 1.0).normalize();
+        let forward=self.get_direction().multiply_respectively(1.0, 0.0, 1.0).normalize();
         let up=Vector3f::new(0.0, 1.0, 0.0);
-	let right=forward.cross(&up);
-	self.offset(forward
-		    .multiply((self.moving[0] as i32-self.moving[2] as i32) as f32)
-		    .add(right.multiply((self.moving[1] as i32-self.moving[3] as i32) as f32))
-		    .add(up.multiply((self.moving[4] as i32-self.moving[5] as i32) as f32))
-		    .multiply(self.get_movement_speed())
-	);
+        let right=forward.cross(&up);
+        self.offset(forward
+                .multiply((self.moving[0] as i32-self.moving[2] as i32) as f32)
+                .add(right.multiply((self.moving[1] as i32-self.moving[3] as i32) as f32))
+                .add(up.multiply((self.moving[4] as i32-self.moving[5] as i32) as f32))
+                .multiply(self.get_movement_speed())
+        );
+        println!("Player position: {:?}", self.position);
     }
 }
 impl Transform for Player {
@@ -122,7 +123,7 @@ impl Player {
     }
     pub fn consume_mouse_move(&mut self, delta_x:f32, delta_y:f32){
         let sensitivity=0.002;
-        self.rotation.set_y(self.rotation.get_y()+delta_x*sensitivity);
-        self.rotation.set_x((self.rotation.get_x()-delta_y*sensitivity).clamp(-std::f32::consts::FRAC_PI_2+0.01, std::f32::consts::FRAC_PI_2-0.01));
+        self.rotation=self.rotation.rotate(delta_x*sensitivity, -delta_y*sensitivity, 0.0);
+        self.rotation.set_y(self.rotation.get_y().clamp(-std::f32::consts::FRAC_PI_2+0.01, std::f32::consts::FRAC_PI_2-0.01));
     }
 }
