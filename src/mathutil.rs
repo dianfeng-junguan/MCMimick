@@ -226,39 +226,41 @@ pub fn make_vec2i(x:i32,y:i32)->Vector2i{
 #[derive(Clone,Debug, PartialEq)]
 pub struct EulerAngle{
     //z
-    pub yaw:f32,
+    pub z:f32,
     // y
-    pub pitch:f32,
+    pub y:f32,
     // x
-    pub roll:f32
+    pub x:f32
 }
 impl EulerAngle {
-    pub fn new(yaw:f32, pitch:f32, roll:f32) -> Self {
-        Self { yaw, pitch, roll }
+    pub fn new(z:f32, y:f32, x:f32) -> Self {
+        Self { z, y, x }
     }
     pub fn by_axis(z:f32, y:f32, x:f32) -> Self {
-        Self { yaw: z, pitch: y, roll: x }
+        Self { z, y, x }
     }
     pub fn get_x(&self)->f32{
-        self.roll
+        self.x
     }
     pub fn get_y(&self)->f32{
-        self.pitch
+        self.y
     }
     pub fn get_z(&self)->f32{
-        self.yaw
+        self.z
     }
     pub fn set_x(&mut self, x:f32) {
-        self.roll = x;
+        self.x = x;
     }
     pub fn set_y(&mut self, y:f32) {
-        self.pitch = y;
+        self.y = y;
     }
     pub fn set_z(&mut self, z:f32) {
-        self.yaw = z;
+        self.z = z;
     }
     pub fn rotate(&self, x:f32, y:f32, z:f32)->Self {
-        Self { yaw: self.yaw+z, pitch: self.pitch+y, roll: self.roll+x }
+        Self { z: self.z+z, y: self.y+y, x: self.x+x }
     }
 }
-implement_addsub!(EulerAngle,yaw,pitch,roll);
+implement_addsub!(EulerAngle,z,y,x);
+
+

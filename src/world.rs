@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::{mathutil::{Vector2i, make_vec2i}, utils::Identifier};
+use crate::{mathutil::{Vector2i, make_vec2i}, noise::perlin_noise_2d, utils::Identifier};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BlockState {
@@ -35,15 +35,19 @@ impl Chunk {
         }
     }
     pub fn generate(&mut self) {
+        // 转换成柏林噪声网格内坐标
+
         for x in 0..16 {
             for z in 0..16 {
-                for y in 0..256 {
-                    if y < 2 {
-                        self.blocks[x][y][z] = BlockState::STONE;
-                    } else if y < 3 {
-                        self.blocks[x][y][z] = if rand::random() {BlockState::DIRT}else{BlockState::AIR};
-                    } else {
-                        self.blocks[x][y][z] = BlockState::AIR;
+                let noise_x=(self.x*CHUNK_WIDTH+x) as f32/CHUNK_WIDTH as f32;
+                let noise_z=(self.z*CHUNK_LENGTH+z) as f32/CHUNK_LENGTH as f32;
+                let height = perlin_noise_2d(noise_x, noise_z)*10.0+5.0;
+                let height=height.round() as usize;
+                for y in 0..height {
+                    if y == height-1 {
+                        self.blocks[x as usize][y][z as usize] = BlockState::DIRT;
+                    }else {
+                        self.blocks[x as usize][y][z as usize] = BlockState::STONE;
                     }
                 }
             }

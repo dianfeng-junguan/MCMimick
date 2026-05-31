@@ -1,5 +1,6 @@
 #[macro_use]
 extern crate glium;
+pub mod noise;
 pub mod player;
 pub mod world;
 pub mod entity;
@@ -47,7 +48,7 @@ impl MCMimickApp {
             world: world::World::new(),
 	    game_renderer:GameRenderer::new(display),
             block_registry: BlockRegistry::new(),
-            player: Player::new(Vector3f::new(0.0, 4.0, 0.0),
+            player: Player::new(Vector3f::new(0.0, 15.0, 0.0),
             EulerAngle::by_axis(-f32::consts::PI/4.0, -f32::consts::PI/4.0, 0.0),0.1),
         }
     }

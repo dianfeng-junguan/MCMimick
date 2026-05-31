@@ -67,11 +67,11 @@ impl Transform for Player {
     }
 
     fn get_direction(&self)->Vector3f {
-        let yaw = self.rotation.get_y();
-        let pitch = self.rotation.get_x();
-        let x = yaw.sin();
-        let y = yaw.cos()*pitch.sin();
-        let z = yaw.cos()*pitch.cos();
+        let yangle = self.rotation.get_y();
+        let xangle = self.rotation.get_x();
+        let x = xangle.cos()*yangle.sin();
+        let y = xangle.sin();
+        let z = yangle.cos()*xangle.cos();
         Vector3f::new(x, y, z)
     }
 
@@ -123,7 +123,7 @@ impl Player {
     }
     pub fn consume_mouse_move(&mut self, delta_x:f32, delta_y:f32){
         let sensitivity=0.002;
-        self.rotation=self.rotation.rotate(delta_x*sensitivity, -delta_y*sensitivity, 0.0);
-        self.rotation.set_y(self.rotation.get_y().clamp(-std::f32::consts::FRAC_PI_2+0.01, std::f32::consts::FRAC_PI_2-0.01));
+        self.rotation=self.rotation.rotate(-delta_y*sensitivity, delta_x*sensitivity, 0.0);
+        self.rotation.set_x(self.rotation.get_x().clamp(-std::f32::consts::FRAC_PI_2+0.01, std::f32::consts::FRAC_PI_2-0.01));
     }
 }
