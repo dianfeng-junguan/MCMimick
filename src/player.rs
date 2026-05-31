@@ -26,7 +26,7 @@ impl Tickable for Player {
                 .add(up.multiply((self.moving[4] as i32-self.moving[5] as i32) as f32))
                 .multiply(self.get_movement_speed())
         );
-        println!("Player position: {:?}", self.position);
+        // println!("Player position: {:?}", self.position);
     }
 }
 impl Transform for Player {
