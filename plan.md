@@ -31,3 +31,10 @@ app.onRedrawRequest()
 			uniform(texture:texturemanager.get\_texture())
 			draw()
 			
+
+# 26-05-31
+
+1. 完成无限世界生成
+2. 添加其他方块
+3. 添加碰撞箱
+4. 文字渲染

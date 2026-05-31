@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, fs::OpenOptions, io};
 use glium::{Depth, DrawParameters, Frame, IndexBuffer, Program, Surface, draw_parameters, glutin::{display::Display, surface::WindowSurface}, program::Uniform, texture::texture2d, uniforms::{AsUniformValue, MagnifySamplerFilter, MinifySamplerFilter}};
 use image::imageops::FilterType::Nearest;
 
-use crate::{MCMimickApp, mathutil::{Matrix4f, Normalizable, Vector3f, make_vec3}, mesh::{Vertex, WorldMesh}, registry::BlockRegistry, resource::TextureManager, world::{self, World}};
+use crate::{MCMimickApp, mathutil::{Matrix4f, Normalizable, Vector3f, make_vec3}, mesh::{Vertex, WorldMesh}, player::Player, registry::BlockRegistry, resource::TextureManager, world::{self, World}};
 
 pub struct Camera{
     
@@ -131,15 +131,16 @@ impl GameRenderer {
     pub fn update_camera(&mut self, position:Vector3f, direction:Vector3f){
         self.world_renderer.camera.update_transform(position, direction);
     }
-    pub fn render(&mut self,texture_manager:&TextureManager,block_registry:&BlockRegistry,world:&mut World){
+    pub fn render(&mut self,texture_manager:&TextureManager,block_registry:&BlockRegistry,world:&mut World, player:&Player){
         let mut frame = self.display.draw();
         frame.clear_color_and_depth((0., 0., 0., 1.),1.0);
         // 世界渲染部分
-        self.world_renderer.render(&mut frame,&mut self.display, texture_manager,&self.programs,block_registry,world);
+        self.world_renderer.render(&mut frame,&mut self.display, texture_manager,&self.programs,block_registry,world, player);
         // gui
         
         frame.finish().expect("failed creating frame");
     }
+    
 }
 /// WorldRenderer 用于绘制世界中的物体
 pub struct WorldRenderer {
@@ -156,9 +157,9 @@ impl WorldRenderer {
 	Self { time: 0.0, camera: Camera::default(), world_mesh: WorldMesh::new(), light_direction:Vector3f::new(-1.0, -1.0, -1.0).normalize()  }
     }
     pub fn render(&mut self,frame:&mut glium::Frame,display:&glium::Display<WindowSurface>,
-		  texture_manager:&TextureManager,programs:&BTreeMap<String,Program>,block_registry:&BlockRegistry,world:&mut World){
+		  texture_manager:&TextureManager,programs:&BTreeMap<String,Program>,block_registry:&BlockRegistry,world:&mut World, player:&Player){
 	self.time+=0.01;
-	let (verts,indices,texture_indices)=self.world_mesh.build_mesh(world,texture_manager,block_registry);
+	let (verts,indices,texture_indices)=self.world_mesh.build_mesh(world,player,texture_manager,block_registry);
 	let vertex_buffer=glium::VertexBuffer::new(display, &verts).expect("failed creating vertex buffer");
         let index_buffer=IndexBuffer::new(display, glium::index::PrimitiveType::TrianglesList,&indices).expect("failed to create index buffer");
 	let transform_matrix=Matrix4f::id();

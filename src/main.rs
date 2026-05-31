@@ -72,7 +72,7 @@ impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
             WindowEvent::RedrawRequested=>{
                 self.game_renderer.update_camera(self.player.position.clone(), self.player.get_direction());
                 // start drawing
-                self.game_renderer.render(&self.texture_manager,&self.block_registry, &mut self.world);
+                self.game_renderer.render(&self.texture_manager,&self.block_registry, &mut self.world,&self.player);
             },
             WindowEvent::KeyboardInput { 
                 device_id, 
@@ -108,8 +108,9 @@ impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
         self.window.request_redraw();
     }
     fn user_event(&mut self, event_loop: &event_loop::ActiveEventLoop, event: AdditionalEvent) {
-	// 现在直接当tick事件用
-	self.player.tick();
+        // 现在直接当tick事件用
+        self.player.tick();
+        self.world.generate_chunks_around(self.player.position.clone());
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]

@@ -217,6 +217,11 @@ impl Vector2i {
     pub fn set_y(&mut self, y:i32) {
         self.data[1] = y;
     }
+    pub fn distance_to(&self, other: &Self) -> f32 {
+        let dx = (self.data[0] - other.data[0]) as f32;
+        let dy = (self.data[1] - other.data[1]) as f32;
+        (dx * dx + dy * dy).sqrt()
+    }
 }
 implement_deref!(Vector2i,Array1<i32>,data);
 pub fn make_vec2i(x:i32,y:i32)->Vector2i{

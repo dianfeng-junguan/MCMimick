@@ -1,6 +1,9 @@
+use std::ops::Sub;
+
 use rand::rand_core::block;
 
 use crate::mathutil::{Vector2i, Vector3f, make_vec2i};
+use crate::player::Player;
 use crate::registry::BlockRegistry;
 use crate::resource::TextureManager;
 use crate::world::{BlockState, CHUNK_HEIGHT, CHUNK_LENGTH, CHUNK_WIDTH, Chunk, World};
@@ -121,40 +124,45 @@ impl WorldMesh {
     fn append_chunk(&mut self,chunk:ChunkMesh){
 	self.mesh.push(chunk);
     }
-    pub fn build_mesh(&mut self,world:&mut World, texture_manager:&TextureManager, block_registry:&BlockRegistry)->(Vec<Vertex>,Vec<u16>,Vec<usize>){
-	let mut verts=Vec::new();
-	let mut inds=Vec::new();
-	let mut texture_ids=Vec::new();
-	for chunkpos in world.get_dirty_chunks(){
-	    let chunk={
-		if let Some(ch)=self.mesh.iter_mut().find(|c| c.position==chunkpos) {
-		    ch
-		}else{
-		    let newmesh=ChunkMesh::new(chunkpos.clone());
-		    self.mesh.push(newmesh);
-		    self.mesh.iter_mut().find(|c| c.position==chunkpos).expect("chunk mesh still not found even after creating it")
-			
+    pub fn build_mesh(&mut self,world:&mut World, player:&Player, texture_manager:&TextureManager, block_registry:&BlockRegistry)->(Vec<Vertex>,Vec<u16>,Vec<usize>){
+		let mut verts=Vec::new();
+		let mut inds=Vec::new();
+		let mut texture_ids=Vec::new();
+		for chunkpos in world.get_dirty_chunks(){
+			let chunk={
+				if let Some(ch)=self.mesh.iter_mut().find(|c| c.position==chunkpos) {
+					ch
+				}else{
+					let newmesh=ChunkMesh::new(chunkpos.clone());
+					self.mesh.push(newmesh);
+					self.mesh.iter_mut().find(|c| c.position==chunkpos).expect("chunk mesh still not found even after creating it")
+					
+				}
+			};
+			chunk.build_chunk_mesh(world,texture_manager,block_registry);
 		}
-	    };
-	    chunk.build_chunk_mesh(world,texture_manager,block_registry);
-	}
-	for chunk in self.mesh.iter() {
-	    let chv=chunk.vertices.iter().map(|v| {
-		let mut nv=v.clone();
-		nv.position=[
-		    v.position[0]+(chunk.position[0]*CHUNK_WIDTH) as f32,
-		    v.position[1],
-		    v.position[2]+(chunk.position[1]*CHUNK_LENGTH) as f32
-		];
-		nv
-	    });
-	    let vlen=verts.len();
-	    let chi=chunk.indices.iter().map(|i| *i+vlen as u16);
-	    verts.extend(chv);
-	    inds.extend(chi);
-	    texture_ids.extend(chunk.texture_list.clone().into_iter());
-	}
-	(verts,inds,texture_ids)
+		for chunk in self.mesh.iter() {
+			let player_chunk_pos=Vector2i::new(player.position.x as i32 / CHUNK_WIDTH, player.position.z as i32 / CHUNK_LENGTH);
+			let chunkpos=chunk.position.clone();
+			if player_chunk_pos.distance_to(&chunkpos) > 1.5 {
+				continue;
+			}
+			let chv=chunk.vertices.iter().map(|v| {
+			let mut nv=v.clone();
+			nv.position=[
+				v.position[0]+(chunk.position[0]*CHUNK_WIDTH) as f32,
+				v.position[1],
+				v.position[2]+(chunk.position[1]*CHUNK_LENGTH) as f32
+			];
+			nv
+			});
+			let vlen=verts.len();
+			let chi=chunk.indices.iter().map(|i| *i+vlen as u16);
+			verts.extend(chv);
+			inds.extend(chi);
+			texture_ids.extend(chunk.texture_list.clone().into_iter());
+		}
+		(verts,inds,texture_ids)
     }
 
 }

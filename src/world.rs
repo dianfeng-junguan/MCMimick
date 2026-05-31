@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::{mathutil::{Vector2i, make_vec2i}, noise::perlin_noise_2d, utils::Identifier};
+use crate::{mathutil::{ScalarMultiplyDiv, Vector2i, Vector3f, make_vec2i}, noise::perlin_noise_2d, utils::Identifier};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BlockState {
@@ -106,6 +106,20 @@ impl World {
                     chunk
                 });
 		        self.dirty_chunks.push(Vector2i::new(x, z));
+            }
+        }
+    }
+    pub fn generate_chunks_around(&mut self, player_pos:Vector3f){
+        let player_chunk_pos=Vector3f::new(player_pos.x/CHUNK_WIDTH as f32, player_pos.y, player_pos.z/CHUNK_LENGTH as f32);
+        for x in -2..3 {
+            for z in -2..3 {
+                //  防止已经被调用过
+                self.chunks.entry((x+player_chunk_pos.x as i32,z+player_chunk_pos.z as i32)).or_insert_with(|| {
+                    let mut chunk=Chunk::new(x, z);
+                    chunk.generate();
+		            self.dirty_chunks.push(Vector2i::new(x, z));
+                    chunk
+                });
             }
         }
     }
