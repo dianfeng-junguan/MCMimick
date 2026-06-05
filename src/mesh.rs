@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::ops::Sub;
 use std::time::Instant;
 
@@ -77,13 +78,14 @@ impl ChunkMesh {
         texture_manager: &TextureManager,
         block_registry: &BlockRegistry,
     ) {
+		let chunk=world.get_chunk(self.get_position().get_x(), self.get_position().get_y()).unwrap();
         let mut verts = Vec::<Vertex>::new();
 
         let mut indices = Vec::<u16>::new();
         self.texture_list.clear();
         for x in 0..CHUNK_WIDTH {
-            for y in 0..CHUNK_HEIGHT {
-                for z in 0..CHUNK_LENGTH {
+			for z in 0..CHUNK_LENGTH {
+            	for y in 0..=chunk.get_height(x, z) {
                     let blockpos = BlockPos::new(
                         x + self.position.get_x() * CHUNK_WIDTH,
                         y,
@@ -98,13 +100,20 @@ impl ChunkMesh {
 
                     for d in utils::get_directions() {
                         let neighborpos = blockpos.offset(d);
-                        if world
+
+						let tempblkpos=BlockPos::new(x, y, z).offset(d);
+						// 一个小优化：如果邻居方块在区块内，就直接获取这个区块获取方块。
+						let neighbor_block=if tempblkpos.get_x()<0||tempblkpos.get_x()>=CHUNK_WIDTH||tempblkpos.get_z()<0||tempblkpos.get_z()>=CHUNK_LENGTH {
+							world
                             .get_block(
                                 neighborpos.get_x(),
                                 neighborpos.get_y(),
                                 neighborpos.get_z(),
                             )
-                            .map_or(false, |blks| blks == BlockState::AIR)
+						}else {
+							chunk.get_block(tempblkpos.get_x(), tempblkpos.get_y(), tempblkpos.get_z())
+						}.map_or(false, |blks| blks == BlockState::AIR);
+                        if neighbor_block
                         {
                             // air, draw the face
                             let (face, inds) = get_face_vertex(d);
@@ -163,46 +172,61 @@ impl BlockTexturePlate {
 }
 
 pub struct WorldMesh {
-    mesh: Vec<ChunkMesh>,
+	/// 将提交上去的mesh
+    mesh: HashMap<Vector2i,ChunkMesh>,
+	// 暂存不提交的mesh，例如在视野外的mesh
+	cached_mesh: HashMap<Vector2i,ChunkMesh>,
+	// build mesh 等待队列
+	chunk_mesh_to_build:Vec<Vector2i>,
     block_texture_plate: BlockTexturePlate,
 	last_center_pos_when_building_mesh:Vector2f,
 }
 impl WorldMesh {
     pub fn new() -> Self {
         Self {
-            mesh: Vec::new(),
+            mesh: HashMap::new(),
             block_texture_plate: BlockTexturePlate::new(),
             last_center_pos_when_building_mesh: Vector2f::new(0.0, 0.0),
+            cached_mesh: HashMap::with_capacity(20),
+            chunk_mesh_to_build: Vec::new(),
         }
     }
     pub fn add_chunk(&mut self, pos: Vector2i) {
-        self.mesh.push(ChunkMesh {
+        self.mesh.insert(pos.clone(),ChunkMesh {
             position: pos,
             vertices: Vec::new(),
             indices: Vec::new(),
             texture_list: Vec::new(),
         });
     }
-    fn append_chunk(&mut self, chunk: ChunkMesh) {
-        self.mesh.push(chunk);
-    }
-	pub fn get_mesh(&mut self, world: &mut World, player: &Player, texture_manager: &TextureManager, block_registry: &BlockRegistry, render_settings:&RenderSettings) -> &Vec<ChunkMesh> {
+	fn deal_with_buildlist(&mut self, world: &mut World, texture_manager: &TextureManager, block_registry: &BlockRegistry){
+		let time_stamp=Instant::now();
+		for _ in 0..2 {
+			if self.chunk_mesh_to_build.len()==0 {
+				return;
+			}
+			let chunkpos=self.chunk_mesh_to_build.remove(0);
+			let chunk=self.mesh.get_mut(&chunkpos).unwrap();
+			chunk.build_chunk_mesh(world, texture_manager, block_registry);
+		}
+		println!("build_mesh used time {} ms",Instant::now().duration_since(time_stamp).as_millis());
+	}
+	pub fn get_mesh(&mut self, world: &mut World, player: &Player, texture_manager: &TextureManager, block_registry: &BlockRegistry, render_settings:&RenderSettings) -> Vec<&ChunkMesh> {
 		// 获取时更新
 		let player_pos_2d=Vector2f::new(player.get_position().get_x(), player.get_position().get_z());
 		if world.has_dirty_chunks(){
-			let time_stamp=Instant::now();
 			self.build_mesh(world, player, texture_manager, block_registry, render_settings);
-			println!("build_mesh used time {} ms",Instant::now().duration_since(time_stamp).as_millis());
+			
 		}else if player_pos_2d.distance_to(&self.last_center_pos_when_building_mesh)>(render_settings.vision_distance*CHUNK_WIDTH) as f32/4.0 {
-			let time_stamp=Instant::now();
 			self.build_mesh(world, player, texture_manager, block_registry, render_settings);
-			println!("build_mesh used time {} ms",Instant::now().duration_since(time_stamp).as_millis());
 			let px=player_pos_2d.get_x();
 			let py=player_pos_2d.get_y();
 			// 变成所在区块的中心
 			self.last_center_pos_when_building_mesh=Vector2f::new(px-px.rem_euclid(CHUNK_WIDTH as f32)+CHUNK_WIDTH as f32/2.0, py-py.rem_euclid(CHUNK_LENGTH as f32)+CHUNK_WIDTH as f32/2.0);
 		}
-		&self.mesh
+		// 每次获取处理一部分mesh build
+		self.deal_with_buildlist(world, texture_manager, block_registry);
+		self.mesh.iter().map(|(cpos,cmesh)| cmesh).collect()
 	}
     pub fn build_mesh(
         &mut self,
@@ -218,26 +242,42 @@ impl WorldMesh {
 		let vision_distance=render_settings.vision_distance;
 		// 去除已经超出视线范围的mesh
 		{
-			let mut i=0;
-			while i<self.mesh.len() {
+			let out_of_vision_chunks:Vec<Vector2i>=self.mesh.iter().filter(|(chunkpos,chunkmesh)|{
 				let chunk_center_pos:Vector2f={
-					let mut c:Vector2f=self.mesh.get_mut(i).unwrap().position.clone().into();
+					let chunkpos=*chunkpos;
+					let mut c:Vector2f=chunkpos.clone().into();
 					c.set_x(c.get_x()*CHUNK_WIDTH as f32);
 					c.set_y(c.get_y()*CHUNK_LENGTH as f32);
 					c+=Vector2f::new((CHUNK_WIDTH/2) as f32, (CHUNK_LENGTH/2) as f32);
 					c
 				};
-				if chunk_center_pos.distance_to(&playerpos) > (vision_distance*CHUNK_WIDTH) as f32{
-					self.mesh.remove(i);
-				}else {
-					i+=1;
-				}
+				chunk_center_pos.distance_to(&playerpos) > (vision_distance*CHUNK_WIDTH) as f32
+			}).map(|(chunkpos,chunkmesh)|{
+				chunkpos.clone()
+			}).collect();
+			for chunkpos in out_of_vision_chunks {
+				let mesh_to_cache=self.mesh.remove(&chunkpos).unwrap();
+				// 缓存mesh
+				self.cached_mesh.entry(chunkpos.clone()).or_insert(mesh_to_cache);
+
 			}
+			// 删去距离太远的缓存mesh
+			self.cached_mesh.retain(|chunkpos,chunkmesh|{
+				let chunk_center_pos:Vector2f={
+					let mut c:Vector2f=chunkpos.clone().into();
+					c.set_x(c.get_x()*CHUNK_WIDTH as f32);
+					c.set_y(c.get_y()*CHUNK_LENGTH as f32);
+					c+=Vector2f::new((CHUNK_WIDTH/2) as f32, (CHUNK_LENGTH/2) as f32);
+					c
+				};
+				chunk_center_pos.distance_to(&playerpos) <= (vision_distance*CHUNK_WIDTH) as f32*1.5
+			});
 		}
 		let dirty_chunks=world.get_dirty_chunks();
+		let player_chunkpos=Vector2i::new(playerpos.get_x().div_euclid(CHUNK_WIDTH as f32) as i32, playerpos.get_y().div_euclid(CHUNK_LENGTH as f32) as i32);
 		// 刷新dirty chunk 以及 添加新chunk
-		for x in -vision_distance..=vision_distance {
-			for z in -vision_distance..=vision_distance {
+		for x in -vision_distance+player_chunkpos.get_x() as i32..=vision_distance+player_chunkpos.get_x() as i32 {
+			for z in -vision_distance+player_chunkpos.get_y() as i32..=vision_distance+player_chunkpos.get_y() as i32 {
 				let chunk_pos=Vector2i::new(x, z);
 				let chunk_center_pos:Vector2f={
 					let mut c:Vector2f=chunk_pos.clone().into();
@@ -249,18 +289,30 @@ impl WorldMesh {
 				if chunk_center_pos.distance_to(&playerpos)>(vision_distance*CHUNK_WIDTH) as f32 {
 					continue;
 				}
-				if let Some(m)=self.mesh.iter_mut().find(|m| m.position==chunk_pos){
+				self.mesh.entry(chunk_pos.clone()).and_modify(|m|{
 					// 有
 					if dirty_chunks.iter().find(|&v| v.clone()==chunk_pos).is_some() {
 						// dirty, 需要构建	
-						m.build_chunk_mesh(world, texture_manager, block_registry)
+						self.chunk_mesh_to_build.push(chunk_pos.clone());
+						// m.build_chunk_mesh(world, texture_manager, block_registry)
 					}
-				}else{
+				}).or_insert_with(||{
 					// 没有，需要创建mesh
-					let mut newmesh = ChunkMesh::new(chunk_pos.clone());
-					newmesh.build_chunk_mesh(world, texture_manager, block_registry);
-					self.mesh.push(newmesh);
-				}
+					// 先看看缓存中有没有
+					if let Some((cpos,mut cached_mesh)) = self.cached_mesh.remove_entry(&chunk_pos) {
+					if dirty_chunks.iter().any(|v| *v==chunk_pos){
+							// dirty, 需要构建	
+							self.chunk_mesh_to_build.push(chunk_pos);
+							// cached_mesh.build_chunk_mesh(world, texture_manager, block_registry)
+						}
+						cached_mesh
+					}else {
+						let mut newmesh = ChunkMesh::new(chunk_pos.clone());
+						self.chunk_mesh_to_build.push(chunk_pos);
+						// newmesh.build_chunk_mesh(world, texture_manager, block_registry);
+						newmesh
+					}
+				});
 			}
 		}
     }

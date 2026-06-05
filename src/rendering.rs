@@ -1,10 +1,10 @@
 use core::slice;
 use std::{collections::BTreeMap, fs::OpenOptions, io};
 
-use glium::{Depth, DrawParameters, Frame, IndexBuffer, Program, Surface, draw_parameters, glutin::{display::Display, surface::WindowSurface}, program::Uniform, texture::texture2d, uniforms::{AsUniformValue, MagnifySamplerFilter, MinifySamplerFilter}};
+use glium::{Depth, DrawParameters, Frame, IndexBuffer, Program, Surface, VertexBuffer, draw_parameters, glutin::{display::Display, surface::WindowSurface}, program::Uniform, texture::texture2d, uniforms::{AsUniformValue, MagnifySamplerFilter, MinifySamplerFilter}};
 use image::imageops::FilterType::Nearest;
 
-use crate::{MCMimickApp, mathutil::{Matrix4f, Normalizable, Vector3f, make_vec3}, mesh::{Vertex, WorldMesh}, player::Player, registry::BlockRegistry, resource::TextureManager, world::{self, CHUNK_LENGTH, CHUNK_WIDTH, World}};
+use crate::{MCMimickApp, mathutil::{Matrix4f, Normalizable, Vector3f, VectorBetweenSlice, make_vec3}, mesh::{Vertex, WorldMesh}, player::Player, registry::BlockRegistry, resource::TextureManager, world::{self, CHUNK_LENGTH, CHUNK_WIDTH, World}};
 
 pub struct Camera{
     
@@ -160,11 +160,12 @@ pub struct WorldRenderer {
     // mesh
     world_mesh:WorldMesh,
     // light
-    light_direction:Vector3f
+    light_direction:Vector3f,
+    
 }
 impl WorldRenderer {
     pub fn new() -> Self {
-	Self { time: 0.0, camera: Camera::default(), world_mesh: WorldMesh::new(), light_direction:Vector3f::new(-1.0, -1.0, -1.0).normalize()  }
+	Self { time: 0.0, camera: Camera::default(), world_mesh: WorldMesh::new(), light_direction:Vector3f::new(-1.0, -1.0, -1.0).normalize()}
     }
     pub fn render(&mut self,frame:&mut glium::Frame,display:&glium::Display<WindowSurface>,
 		  texture_manager:&TextureManager,programs:&BTreeMap<String,Program>,block_registry:&BlockRegistry,world:&mut World, player:&Player, render_settings:&RenderSettings){

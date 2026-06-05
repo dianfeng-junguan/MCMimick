@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, ops::{Add, AddAssign}};
 
 use glium::winit::{event::KeyEvent, keyboard::{NamedKey, SmolStr}};
 
-use crate::{entity::Transform, mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f}, tick::Tickable};
+use crate::{entity::Transform, mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f, VectorProduct}, tick::Tickable};
 
 pub struct Player{
     pub position:Vector3f,
@@ -17,7 +17,7 @@ pub struct Player{
 }
 impl Tickable for Player {
     fn tick(&mut self) {
-        let forward=self.get_direction().multiply_respectively(1.0, 0.0, 1.0).normalize();
+        let forward=self.get_direction().multiply_respectively(Vector3f::new(1.0, 0.0, 1.0)).normalize();
         let up=Vector3f::new(0.0, 1.0, 0.0);
         let right=forward.cross(&up);
         self.offset(forward

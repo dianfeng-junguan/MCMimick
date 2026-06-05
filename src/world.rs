@@ -28,7 +28,8 @@ pub const CHUNK_LENGTH: i32 = 16;
 pub struct Chunk {
     pub x: i32,
     pub z: i32,
-    blocks: [[[BlockState; CHUNK_WIDTH as usize]; CHUNK_HEIGHT as usize]; CHUNK_LENGTH as usize],
+    blocks: [[[BlockState; CHUNK_LENGTH as usize]; CHUNK_HEIGHT as usize]; CHUNK_WIDTH as usize],
+    height_map:[[i32;CHUNK_LENGTH as usize];CHUNK_WIDTH as usize],
 }
 impl Chunk {
     pub fn new(x: i32, z: i32) -> Self {
@@ -37,7 +38,17 @@ impl Chunk {
             z,
             blocks: [[[BlockState::AIR; CHUNK_WIDTH as usize]; CHUNK_HEIGHT as usize];
                 CHUNK_LENGTH as usize],
+            height_map: [[0;CHUNK_LENGTH as usize];CHUNK_WIDTH as usize],
         }
+    }
+    pub fn get_block(&self, x:i32, y:i32, z:i32)->Option<BlockState>{
+        if x<0||y<0||z<0||x>=CHUNK_WIDTH||y>=CHUNK_HEIGHT||z>=CHUNK_LENGTH {
+            return None;
+        }
+        Some(self.blocks[x as usize][y as usize][z as usize])
+    }
+    pub fn get_height(&self, x: i32, z: i32)->i32{
+        self.height_map[x as usize][z as usize]
     }
     pub fn generate(&mut self) {
         // 转换成柏林噪声网格内坐标
@@ -48,6 +59,7 @@ impl Chunk {
                 let noise_z = (self.z * CHUNK_LENGTH + z) as f32 / CHUNK_LENGTH as f32;
                 let height = perlin_noise_2d(noise_x, noise_z) * 10.0 + 5.0;
                 let height = height.round() as usize;
+                self.height_map[x as usize][z as usize] = height as i32;
                 for y in 0..height {
                     if y == height - 1 {
                         self.blocks[x as usize][y][z as usize] = BlockState::DIRT;
@@ -84,20 +96,38 @@ impl World {
             |chunk| Some(chunk.blocks[local_x][local_y][local_z]),
         )
     }
+    pub fn get_height(&self, x:i32, z:i32)->Option<i32>{
+        let chunk_x = x.div_euclid(16);
+        let chunk_z = z.div_euclid(16);
+        let local_x = x.rem_euclid(16);
+        let local_z = z.rem_euclid(16);
+        
+        let Some(chunk)=self.chunks
+        .get(&(chunk_x, chunk_z))else{
+            return None;
+        };
+        Some(chunk.get_height(local_x, local_z))
+    }
+    pub fn get_chunk(&self, chunk_x: i32, chunk_z: i32) -> Option<&Chunk> {
+        self.chunks.get(&(chunk_x, chunk_z))
+    }
     pub fn set_block(&mut self, x: i32, y: i32, z: i32, block: BlockState) {
         let chunk_x = x.div_euclid(16);
         let chunk_z = z.div_euclid(16);
         let local_x = x.rem_euclid(16) as usize;
         let local_z = z.rem_euclid(16) as usize;
         let local_y = y as usize;
-        self.chunks
+        {
+            let chunk=self.chunks
             .entry((chunk_x, chunk_z))
             .or_insert_with(|| {
                 let mut chunk = Chunk::new(chunk_x, chunk_z);
                 chunk.generate();
                 chunk
-            })
-            .blocks[local_x][local_y][local_z] = block;
+            });
+            chunk.blocks[local_x][local_y][local_z] = block;
+            chunk.height_map[local_x][local_z]=chunk.height_map[local_x][local_z].max(y);
+        }
         self.dirty_chunks.push(make_vec2i(chunk_x, chunk_z));
     }
     pub fn get_dirty_chunks(&mut self) -> Vec<Vector2i> {

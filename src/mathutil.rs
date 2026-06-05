@@ -1,7 +1,24 @@
-use std::ops::{Add, AddAssign, Deref, DerefMut, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
-
+use std::{hash::Hash, num, ops::{Add, AddAssign, Deref, DerefMut, Div, DivAssign, Mul, MulAssign, Sub, SubAssign}};
+use paste::paste;
 use ndarray::{Array1, Array2, arr1, arr2, arr3};
 
+#[macro_export]
+macro_rules! implement_deref {
+    ($struct_name:ident,$data_type:ty,$data:ident) => {
+        impl Deref for $struct_name {
+            type Target = $data_type;
+
+            fn deref(&self) -> &Self::Target {
+                &self.$data
+            }
+        }
+        impl DerefMut for $struct_name {
+            fn deref_mut(&mut self) -> &mut Self::Target {
+                &mut self.$data
+            }
+        }
+    };
+}
 /// 实现加减法，乘除法因为矩阵、向量计算的特殊性需要额外实现
 macro_rules! implement_addsub {
     ($struct_typename:ident,$($field:ident),+) => {
@@ -35,6 +52,24 @@ macro_rules! implement_addsub {
         }
     };
 }
+
+/// 快捷实现getter setter
+macro_rules! implement_getter_setter {
+    ($struct_name:ident,$member_type:ty,$($member:ident),+) => {
+        paste!{
+                impl $struct_name{
+                $(pub fn [<get_ $member>](&self)->$member_type{
+                    self.$member
+                })+
+                $(
+                    pub fn [<set_ $member>](&mut self, v:$member_type){
+                        self.$member=v;
+                    }
+                )+
+            }
+        }
+    };
+}
 pub trait BasicVectorOperations {
     fn length(&self)->f32;
     fn distance_to(&self, v:&Self)->f32;
@@ -44,6 +79,19 @@ pub trait BasicVectorOperations {
 pub trait ScalarMultiplyDiv<T> {
     fn multiply(&self, value: T) -> Self;
     fn div(&self, value: T) -> Self;
+}
+pub trait VectorBetweenSlice<T,const N:usize> {
+    fn to_slice(&self)->[T;N];
+    fn from_slice(v:[T;N])->Self;
+}
+/// M: row, N:column
+pub trait MatrixBetweenSlice<T, const M: usize,const N: usize> {
+    fn to_slice(&self)->[[T;N];M];
+    fn from_slice(v:[[T;N];M])->Self;
+}
+pub trait VectorProduct<T, const N:usize>:VectorBetweenSlice<T,N> {
+    fn dot(&self, rhs:&Self)->T;
+    fn multiply_respectively(&self, rhs:Self)->Self;
 }
 pub struct Vector2f {
     x: f32,
@@ -57,19 +105,8 @@ impl Vector2f {
     pub fn dot(&self, other: &Self) -> f32 {
         self.x * other.x + self.y * other.y
     }
-    pub fn get_x(&self)->f32{
-        self.x
-    }
-    pub fn get_y(&self)->f32{
-        self.y
-    }
-    pub fn set_x(&mut self, x: f32) {
-        self.x = x;
-    }
-    pub fn set_y(&mut self, y: f32) {
-        self.y = y;
-    }
 }
+implement_getter_setter!(Vector2f, f32, x, y);
 impl BasicVectorOperations for Vector2f {
     fn length(&self)->f32 {
         (self.x.powi(2)+self.y.powi(2)).sqrt()
@@ -111,37 +148,6 @@ impl From<[f32; 2]> for Vector2f {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq, PartialOrd)]
-pub struct Matrix4fDeprecated {
-    pub m: [[f32; 4]; 4],
-}
-impl Into<[[f32; 4]; 4]> for Matrix4fDeprecated {
-    fn into(self) -> [[f32; 4]; 4] {
-        self.m
-    }
-}
-impl From<[[f32; 4]; 4]> for Matrix4fDeprecated {
-    fn from(value: [[f32; 4]; 4]) -> Self {
-        Matrix4fDeprecated { m: value }
-    }
-}
-#[macro_export]
-macro_rules! implement_deref {
-    ($struct_name:ident,$data_type:ty,$data:ident) => {
-        impl Deref for $struct_name {
-            type Target = $data_type;
-
-            fn deref(&self) -> &Self::Target {
-                &self.$data
-            }
-        }
-        impl DerefMut for $struct_name {
-            fn deref_mut(&mut self) -> &mut Self::Target {
-                &mut self.$data
-            }
-        }
-    };
-}
 
 pub trait Normalizable {
     fn normalize(&self) -> Self;
@@ -153,16 +159,29 @@ pub struct Vector3f {
     z: f32,
 }
 implement_addsub!(Vector3f, x, y, z);
+impl VectorBetweenSlice<f32,3> for Vector3f {
+    fn to_slice(&self) -> [f32; 3] {
+        [self.x, self.y, self.z]
+    }
+    fn from_slice(v:[f32;3])->Self {
+        Self::new(v[0], v[1], v[2])
+    }
+}
+impl VectorProduct<f32,3> for Vector3f {
+    fn dot(&self, other: &Self) -> f32 {
+        self.x * other.x + self.y * other.y + self.z * other.z
+    }
+    fn multiply_respectively(&self, rhs:Self) -> Self {
+        let x=rhs.x;
+        let y=rhs.y;
+        let z=rhs.z;
 
+        Self::new(self.x * x, self.y * y, self.z * z)
+    }
+}
 impl Vector3f {
     pub fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
-    }
-    pub fn to_slice(&self) -> [f32; 3] {
-        [self.x, self.y, self.z]
-    }
-    pub fn dot(&self, other: &Self) -> f32 {
-        self.x * other.x + self.y * other.y + self.z * other.z
     }
     pub fn cross(&self, other: &Self) -> Self {
         Self {
@@ -171,9 +190,6 @@ impl Vector3f {
             z: self.x * other.y - self.y * other.x,
         }
     }
-    pub fn multiply_respectively(&self, x: f32, y: f32, z: f32) -> Self {
-        Self::new(self.x * x, self.y * y, self.z * z)
-    }
     pub fn distance_to(&self, v:&Vector3f)->f32 {
         let dx = self.x - v.x;
         let dy = self.y - v.y;
@@ -181,30 +197,9 @@ impl Vector3f {
         (dx * dx + dy * dy + dz * dz).sqrt()
     }
     
-    pub fn get_x(&self) -> f32 {
-        self.x
-    }
-    
-    pub fn get_y(&self) -> f32 {
-        self.y
-    }
-    
-    pub fn get_z(&self) -> f32 {
-        self.z
-    }
-    
-    pub fn set_x(&mut self, x: f32) {
-        self.x = x;
-    }
-    
-    pub fn set_y(&mut self, y: f32) {
-        self.y = y;
-    }
-    
-    pub fn set_z(&mut self, z: f32) {
-        self.z = z;
-    }
 }
+implement_getter_setter!(Vector3f,f32, x, y, z);
+
 impl Normalizable for Vector3f {
     fn normalize(&self) -> Self {
         let len = (self.x.powi(2) + self.y.powi(2) + self.z.powi(2)).sqrt();
@@ -235,6 +230,88 @@ impl ScalarMultiplyDiv<f32> for Vector3f {
 pub fn make_vec3(x: f32, y: f32, z: f32) -> Vector3f {
     Vector3f::new(x, y, z)
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Vector3i {
+    x: i32,
+    y: i32,
+    z: i32,
+}
+implement_addsub!(Vector3i, x, y, z);
+implement_getter_setter!(Vector3i, i32, x,y,z);
+impl VectorBetweenSlice<i32,3> for Vector3i {
+    fn to_slice(&self) -> [i32; 3] {
+        [self.x, self.y, self.z]
+    }
+    
+    fn from_slice(v:[i32;3])->Self {
+        Self::new(v[0], v[1], v[2])
+    }
+    
+}
+impl VectorProduct<i32,3> for Vector3i {
+    fn dot(&self, other: &Self) -> i32 {
+        self.x * other.x + self.y * other.y + self.z * other.z
+    }
+    fn multiply_respectively(&self, rhs:Vector3i) -> Self {
+        let x=rhs.x;
+        let y=rhs.y;
+        let z=rhs.z;
+        Self::new(self.x * x, self.y * y, self.z * z)
+    }
+}
+impl BasicVectorOperations for Vector3i {
+    fn length(&self)->f32 {
+        ((self.x.pow(2)+self.y.pow(2)+self.z.pow(2)) as f32).sqrt()
+    }
+    fn distance_to(&self, v:&Vector3i)->f32 {
+        let dx = self.x - v.x;
+        let dy = self.y - v.y;
+        let dz = self.z - v.z;
+        ((dx * dx + dy * dy + dz * dz) as f32).sqrt()
+    }
+}
+impl Vector3i {
+    pub fn new(x: i32, y: i32, z: i32) -> Self {
+        Self { x, y, z }
+    }
+    
+    pub fn cross(&self, other: &Self) -> Self {
+        Self {
+            x: self.y * other.z - self.z * other.y,
+            y: self.z * other.x - self.x * other.z,
+            z: self.x * other.y - self.y * other.x,
+        }
+    }
+}
+impl Normalizable for Vector3i {
+    fn normalize(&self) -> Self {
+        let len = ((self.x.pow(2) + self.y.pow(2) + self.z.pow(2)) as f32).sqrt() as i32;
+        let mut newone = self.clone();
+        newone.x /= len;
+        newone.y /= len;
+        newone.z /= len;
+        newone
+    }
+}
+impl ScalarMultiplyDiv<i32> for Vector3i {
+    fn multiply(&self, value: i32) -> Self {
+        Self {
+            x: self.x * value,
+            y: self.y * value,
+            z: self.z * value,
+        }
+    }
+
+    fn div(&self, value: i32) -> Self {
+        Self {
+            x: self.x / value,
+            y: self.y / value,
+            z: self.z / value,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Matrix4f {
     data: Array2<f32>,
@@ -278,7 +355,7 @@ pub type Matrix3f = Array2<f32>;
 pub fn make_mat3(mat: [[f32; 3]; 3]) -> Matrix3f {
     Matrix3f::from(mat.to_vec())
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Vector2i {
     x:i32,
     y:i32

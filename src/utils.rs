@@ -2,10 +2,10 @@ use std::ops::{Deref, DerefMut};
 
 use ndarray::Array1;
 
-use crate::mathutil::{Vector3f, make_vec3};
+use crate::mathutil::{Vector3f, Vector3i, make_vec3};
 
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Direction {
     UP,
     DOWN,
@@ -28,15 +28,15 @@ impl Into<Vector3f> for Direction {
 
     }
 }
-impl Into<Array1<i32>> for Direction {
-    fn into(self) -> Array1<i32> {
+impl Into<Vector3i> for Direction {
+    fn into(self) -> Vector3i {
         match self {
-	    Direction::NORTH=>ndarray::arr1(&[0, 0, 1]),
-	    Direction::SOUTH=>ndarray::arr1(&[0, 0, -1]),
-	    Direction::WEST=>ndarray::arr1(&[-1, 0, 0]),
-	    Direction::EAST=>ndarray::arr1(&[1, 0, 0]),
-	    Direction::UP=>ndarray::arr1(&[0, 1, 0]),
-	    Direction::DOWN=>ndarray::arr1(&[0, -1, 0]),
+	    Direction::NORTH=>Vector3i::new(0, 0, 1),
+	    Direction::SOUTH=>Vector3i::new(0, 0, -1),
+	    Direction::WEST=>Vector3i::new(-1, 0, 0),
+	    Direction::EAST=>Vector3i::new(1, 0, 0),
+	    Direction::UP=>Vector3i::new(0, 1, 0),
+	    Direction::DOWN=>Vector3i::new(0, -1, 0),
 	}
     }
     }
@@ -52,30 +52,22 @@ pub fn get_directions()->[Direction;6]{
 }
 #[derive(Clone, Debug)]
 pub struct BlockPos{
-    pos:Array1<i32>,
+    pos:Vector3i,
 }
 impl BlockPos {
     pub fn new(x:i32,y:i32,z:i32) -> Self {
-	Self { pos: ndarray::arr1(&[x,y,z])  }
+	Self { pos: Vector3i::new(x, y, z)  }
     }
-    pub fn get_x(&self)->i32{self.pos[0]}
-    pub fn get_y(&self)->i32{self.pos[1]}
-    pub fn get_z(&self)->i32{self.pos[2]}
-    
-    pub fn set_x(&mut self,v:i32){self.pos[0]=v;}
-    pub fn set_y(&mut self,v:i32){self.pos[1]=v;}
-    pub fn set_z(&mut self,v:i32){self.pos[2]=v;}
     pub fn offset(&self,d:Direction)->Self{
-	let dvec:Array1<i32>=d.into();
-	let newpos=&self.pos+&dvec;
-	let mut newself=self.clone();
-	newself.pos=newpos;
-	newself
+        let newpos=self.pos.clone()+d.into();
+        let mut newself=self.clone();
+        newself.pos=newpos;
+        newself
     }
 }
 
 impl Deref for BlockPos {
-    type Target=Array1<i32>;
+    type Target=Vector3i;
 
     fn deref(&self) -> &Self::Target {
         &self.pos
