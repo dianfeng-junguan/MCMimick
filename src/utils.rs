@@ -2,7 +2,7 @@ use std::ops::{Deref, DerefMut};
 
 use ndarray::Array1;
 
-use crate::mathutil::{Vector3f, Vector3i, make_vec3};
+use crate::mathutil::{Vector3f, Vector3i};
 
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -18,12 +18,12 @@ pub enum Direction {
 impl Into<Vector3f> for Direction {
     fn into(self) -> Vector3f {
         match self {
-	    Direction::NORTH=>make_vec3(0.0, 0.0, 1.0),
-	    Direction::SOUTH=>make_vec3(0.0, 0.0, -1.0),
-	    Direction::WEST=>make_vec3(-1.0, 0.0, 0.0),
-	    Direction::EAST=>make_vec3(1.0, 0.0, 0.0),
-	    Direction::UP=>make_vec3(0.0, 1.0, 0.0),
-	    Direction::DOWN=>make_vec3(0.0, -1.0, 0.0),
+	    Direction::NORTH=>Vector3f::new(0.0, 0.0, 1.0),
+	    Direction::SOUTH=>Vector3f::new(0.0, 0.0, -1.0),
+	    Direction::WEST=>Vector3f::new(-1.0, 0.0, 0.0),
+	    Direction::EAST=>Vector3f::new(1.0, 0.0, 0.0),
+	    Direction::UP=>Vector3f::new(0.0, 1.0, 0.0),
+	    Direction::DOWN=>Vector3f::new(0.0, -1.0, 0.0),
 	}
 
     }

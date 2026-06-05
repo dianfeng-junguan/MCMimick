@@ -29,7 +29,6 @@ use glium::{
     },
 };
 use image::{EncodableLayout, GenericImageView};
-use mathutil::make_vec3;
 use mesh::{Vertex, WorldMesh};
 use registry::{BlockRegistry, BlockTexture};
 use rendering::{Camera, GameRenderer, WorldRenderer};
@@ -209,7 +208,7 @@ fn main() {
             let passed_time = now.duration_since(*last_time_lock);
             // 10ms per tick
             if passed_time.as_millis() >= 10 {
-                event_loop_proxy.send_event(AdditionalEvent::new()).unwrap();
+                let _=event_loop_proxy.send_event(AdditionalEvent::new());
                 *last_time_lock = now;
             }
         }

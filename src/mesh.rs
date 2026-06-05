@@ -5,7 +5,7 @@ use std::time::Instant;
 use rand::rand_core::block;
 
 use crate::entity::Transform;
-use crate::mathutil::{BasicVectorOperations, Vector2f, Vector2i, Vector3f, make_vec2i};
+use crate::mathutil::{BasicVectorOperations, Vector2f, Vector2i, Vector3f};
 use crate::player::Player;
 use crate::registry::BlockRegistry;
 use crate::rendering::RenderSettings;
@@ -50,6 +50,8 @@ pub struct ChunkMesh {
 
     /// 每一个vertex对应一个材质标号，对应block_texture_plate的索引。
     texture_list: Vec<usize>,
+    /// 对于渲染来说，是否需要重新上传数据
+    dirty:bool
 }
 impl ChunkMesh {
     pub fn new(position: Vector2i) -> Self {
@@ -58,7 +60,17 @@ impl ChunkMesh {
             vertices: Vec::new(),
             indices: Vec::new(),
             texture_list: Vec::new(),
+            dirty: false,
         }
+    }
+    pub fn mark_dirty(&mut self) {
+        self.dirty=true;
+    }
+    pub fn clear_dirty(&mut self){
+        self.dirty=false;
+    }
+    pub fn is_dirty(&self)->bool {
+        self.dirty
     }
 	pub fn get_position(&self)->Vector2i {
 		self.position.clone()
@@ -145,6 +157,7 @@ impl ChunkMesh {
         }
         self.vertices = verts;
         self.indices = indices;
+        self.mark_dirty();
     }
 }
 struct BlockTexturePlate {
@@ -197,11 +210,12 @@ impl WorldMesh {
             vertices: Vec::new(),
             indices: Vec::new(),
             texture_list: Vec::new(),
+            dirty: false,
         });
     }
 	fn deal_with_buildlist(&mut self, world: &mut World, texture_manager: &TextureManager, block_registry: &BlockRegistry){
 		let time_stamp=Instant::now();
-		for _ in 0..2 {
+		for _ in 0..5 {
 			if self.chunk_mesh_to_build.len()==0 {
 				return;
 			}
@@ -211,7 +225,7 @@ impl WorldMesh {
 		}
 		println!("build_mesh used time {} ms",Instant::now().duration_since(time_stamp).as_millis());
 	}
-	pub fn get_mesh(&mut self, world: &mut World, player: &Player, texture_manager: &TextureManager, block_registry: &BlockRegistry, render_settings:&RenderSettings) -> Vec<&ChunkMesh> {
+	pub fn get_mesh(&mut self, world: &mut World, player: &Player, texture_manager: &TextureManager, block_registry: &BlockRegistry, render_settings:&RenderSettings) -> Vec<&mut ChunkMesh> {
 		// 获取时更新
 		let player_pos_2d=Vector2f::new(player.get_position().get_x(), player.get_position().get_z());
 		if world.has_dirty_chunks(){
@@ -226,7 +240,7 @@ impl WorldMesh {
 		}
 		// 每次获取处理一部分mesh build
 		self.deal_with_buildlist(world, texture_manager, block_registry);
-		self.mesh.iter().map(|(cpos,cmesh)| cmesh).collect()
+		self.mesh.iter_mut().map(|(cpos,cmesh)| cmesh).collect()
 	}
     pub fn build_mesh(
         &mut self,

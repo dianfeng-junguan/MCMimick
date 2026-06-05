@@ -1,6 +1,5 @@
 use std::{hash::Hash, num, ops::{Add, AddAssign, Deref, DerefMut, Div, DivAssign, Mul, MulAssign, Sub, SubAssign}};
 use paste::paste;
-use ndarray::{Array1, Array2, arr1, arr2, arr3};
 
 #[macro_export]
 macro_rules! implement_deref {
@@ -84,14 +83,72 @@ pub trait VectorBetweenSlice<T,const N:usize> {
     fn to_slice(&self)->[T;N];
     fn from_slice(v:[T;N])->Self;
 }
+pub trait VectorProduct<T, const N:usize>:VectorBetweenSlice<T,N> {
+    fn dot(&self, rhs:&Self)->T;
+    fn multiply_respectively(&self, rhs:Self)->Self;
+}
+pub trait Normalizable {
+    fn normalize(&self) -> Self;
+}
+/// 一次性实现所有向量属性的快捷trait
+pub trait VectorLike<T, const N: usize>:BasicVectorOperations+ScalarMultiplyDiv<T>+VectorProduct<T,N>+VectorBetweenSlice<T,N>+Normalizable {
+    
+}
+//===================================================================================================
 /// M: row, N:column
 pub trait MatrixBetweenSlice<T, const M: usize,const N: usize> {
     fn to_slice(&self)->[[T;N];M];
     fn from_slice(v:[[T;N];M])->Self;
 }
-pub trait VectorProduct<T, const N:usize>:VectorBetweenSlice<T,N> {
-    fn dot(&self, rhs:&Self)->T;
-    fn multiply_respectively(&self, rhs:Self)->Self;
+pub trait MatrixOperations<T,V, const M: usize,const N: usize> {
+    fn multiply(&self, rhs:&V)->V;
+    fn multiply_respectively(&self, rhs:&Self)->Self;
+    fn multiply_scalar(&self, v:T)->Self;
+
+    fn inverse(&self)->Self;
+    fn transpose(&self)->Self;
+    
+}
+pub trait MatrixValues<T, const M: usize,const N: usize>  {
+    fn id()->Self;
+    fn diagonal(v:T)->Self;
+    fn zeros()->Self;
+    fn ones()->Self;
+}
+pub trait MatrixLike<T,V,const M: usize,const N: usize>:MatrixBetweenSlice<T,M,N>+MatrixOperations<T,V,M,N>+MatrixValues<T,M,N>{}
+//===================================================================================================
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Vector2i {
+    x:i32,
+    y:i32
+}
+impl Vector2i {
+    pub fn new(x: i32, y: i32) -> Self {
+        Self {
+            x,y,
+        }
+    }
+}
+implement_getter_setter!(Vector2i, i32, x, y);
+implement_addsub!(Vector2i,x,y);
+impl BasicVectorOperations for Vector2i {
+    fn length(&self)->f32 {
+        ((self.x.pow(2)+self.y.pow(2)) as f32).sqrt()
+    }
+
+    fn distance_to(&self, v:&Self)->f32 {
+        (((self.x-v.get_x()).pow(2)+(self.y-v.get_y()).pow(2)) as f32).sqrt()
+    }
+}
+impl ScalarMultiplyDiv<i32> for Vector2i {
+    fn multiply(&self, value: i32) -> Self {
+        Self::new(self.x*value, self.y*value)
+    }
+
+    fn div(&self, value: i32) -> Self {
+        Self::new(self.x/value, self.y/value)
+    }
 }
 pub struct Vector2f {
     x: f32,
@@ -102,11 +159,11 @@ impl Vector2f {
     pub fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
-    pub fn dot(&self, other: &Self) -> f32 {
-        self.x * other.x + self.y * other.y
-    }
 }
 implement_getter_setter!(Vector2f, f32, x, y);
+impl VectorLike<f32,2> for Vector2f {
+    
+}
 impl BasicVectorOperations for Vector2f {
     fn length(&self)->f32 {
         (self.x.powi(2)+self.y.powi(2)).sqrt()
@@ -116,9 +173,13 @@ impl BasicVectorOperations for Vector2f {
         ((self.x-v.x).powi(2)+(self.y-v.y).powi(2)).sqrt()
     }
 }
-impl From<Vector2i> for Vector2f {
-    fn from(value: Vector2i) -> Self {
-        Vector2f::new(value.get_x() as f32, value.get_y() as f32)
+impl VectorProduct<f32,2> for Vector2f {
+    fn dot(&self, other: &Self) -> f32 {
+        self.x * other.x + self.y * other.y
+    }
+
+    fn multiply_respectively(&self, rhs:Self)->Self {
+        Self::new(self.x*rhs.x, self.y*rhs.y)
     }
 }
 impl ScalarMultiplyDiv<f32> for Vector2f {
@@ -135,30 +196,66 @@ impl ScalarMultiplyDiv<f32> for Vector2f {
         }
     }
 }
-impl Into<[f32; 2]> for Vector2f {
-    fn into(self) -> [f32; 2] {
+impl VectorBetweenSlice<f32, 2> for Vector2f {
+    fn to_slice(&self) -> [f32; 2] {
         [self.x, self.y]
     }
-}
-impl From<[f32; 2]> for Vector2f {
-    fn from(value: [f32; 2]) -> Self {
+    
+    fn from_slice(v:[f32;2])->Self {
         Vector2f {
-            x: value[0],
-            y: value[1],
+            x: v[0],
+            y: v[1],
         }
     }
 }
-
-pub trait Normalizable {
-    fn normalize(&self) -> Self;
+impl Normalizable for Vector2f {
+    fn normalize(&self) -> Self {
+        let l=self.length();
+        Self::new(self.x/l, self.y/l)
+    }
 }
+impl From<Vector2i> for Vector2f {
+    fn from(value: Vector2i) -> Self {
+        Vector2f::new(value.get_x() as f32, value.get_y() as f32)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Vector3f {
     x: f32,
     y: f32,
     z: f32,
 }
+implement_getter_setter!(Vector3f,f32, x, y, z);
 implement_addsub!(Vector3f, x, y, z);
+impl Vector3f {
+    pub fn new(x: f32, y: f32, z: f32) -> Self {
+        Self { x, y, z }
+    }
+    pub fn cross(&self, other: &Self) -> Self {
+        Self {
+            x: self.y * other.z - self.z * other.y,
+            y: self.z * other.x - self.x * other.z,
+            z: self.x * other.y - self.y * other.x,
+        }
+    }
+    
+}
+impl VectorLike<f32,3> for Vector3f {
+    
+}
+impl BasicVectorOperations for Vector3f {
+    fn distance_to(&self, v:&Vector3f)->f32 {
+        let dx = self.x - v.x;
+        let dy = self.y - v.y;
+        let dz = self.z - v.z;
+        (dx * dx + dy * dy + dz * dz).sqrt()
+    }
+    
+    fn length(&self)->f32 {
+        (self.x.powi(2)+self.y.powi(2)+self.z.powi(2)).sqrt()
+    }
+}
 impl VectorBetweenSlice<f32,3> for Vector3f {
     fn to_slice(&self) -> [f32; 3] {
         [self.x, self.y, self.z]
@@ -179,27 +276,6 @@ impl VectorProduct<f32,3> for Vector3f {
         Self::new(self.x * x, self.y * y, self.z * z)
     }
 }
-impl Vector3f {
-    pub fn new(x: f32, y: f32, z: f32) -> Self {
-        Self { x, y, z }
-    }
-    pub fn cross(&self, other: &Self) -> Self {
-        Self {
-            x: self.y * other.z - self.z * other.y,
-            y: self.z * other.x - self.x * other.z,
-            z: self.x * other.y - self.y * other.x,
-        }
-    }
-    pub fn distance_to(&self, v:&Vector3f)->f32 {
-        let dx = self.x - v.x;
-        let dy = self.y - v.y;
-        let dz = self.z - v.z;
-        (dx * dx + dy * dy + dz * dz).sqrt()
-    }
-    
-}
-implement_getter_setter!(Vector3f,f32, x, y, z);
-
 impl Normalizable for Vector3f {
     fn normalize(&self) -> Self {
         let len = (self.x.powi(2) + self.y.powi(2) + self.z.powi(2)).sqrt();
@@ -226,9 +302,6 @@ impl ScalarMultiplyDiv<f32> for Vector3f {
             z: self.z / value,
         }
     }
-}
-pub fn make_vec3(x: f32, y: f32, z: f32) -> Vector3f {
-    Vector3f::new(x, y, z)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -311,97 +384,191 @@ impl ScalarMultiplyDiv<i32> for Vector3i {
         }
     }
 }
-
 #[derive(Clone, Debug, PartialEq)]
-pub struct Matrix4f {
-    data: Array2<f32>,
+pub struct Vector4f{
+    x:f32,
+    y:f32,
+    z:f32,
+    w:f32
 }
-impl Matrix4f {
-    pub fn new(mat: [[f32; 4]; 4]) -> Self {
-        Self { data: arr2(&mat) }
+impl Vector4f {
+    pub fn new(x:f32,y:f32,z:f32,w:f32)->Self {
+        Self { x, y, z, w }
+    }
+}
+impl VectorBetweenSlice<f32,4> for Vector4f {
+    fn to_slice(&self)->[f32;4] {
+        [self.x,self.y,self.z,self.w]
     }
 
-    pub fn id() -> Self {
-        Self::new([
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0f32],
-        ])
+    fn from_slice(v:[f32;4])->Self {
+        Self::new( v[0], v[1], v[2], v[3] )
     }
-    pub fn to_slice(&self) -> [[f32; 4]; 4] {
-        let mut v = [[0.0f32; 4]; 4];
-        for i in 0..4 {
-            for j in 0..4 {
-                v[i][j] = self.data[[i, j]];
+}
+macro_rules! define_matrix_type {
+    ($type_name:ident,$size:literal,$mul_vector_type:ident) => {
+        #[derive(Clone, Debug, PartialEq)]
+        pub struct $type_name {
+            data: [[f32;$size];$size],
+        }
+        impl $type_name {
+            pub fn new(mat: [[f32; $size]; $size]) -> Self {
+                Self { data: mat }
+            }
+
+        }
+        impl MatrixLike<f32, $mul_vector_type,$size,$size> for $type_name {
+            
+        }
+        impl MatrixBetweenSlice<f32,$size,$size> for $type_name {
+            fn to_slice(&self)->[[f32;$size];$size] {
+                self.data.clone()
+            }
+
+            fn from_slice(v:[[f32;$size];$size])->Self {
+                $type_name::new(v)
             }
         }
-        v
+        impl MatrixValues<f32,$size,$size> for $type_name {
+            fn id() -> Self {
+                Self::diagonal(1.0)
+            }
+
+            fn diagonal(v:f32)->Self {
+                let mut sl=Self::zeros();
+                for i in 0..$size{
+                    sl[i][i]=v;
+                }
+                sl
+            }
+
+            fn zeros()->Self {
+                Self::new([[0.0;$size];$size])
+            }
+
+            fn ones()->Self {
+                Self::new([[1.0;$size];$size])
+            }
+        }
+        impl MatrixOperations<f32,$mul_vector_type, $size,$size> for $type_name {
+            fn multiply(&self, rhs:&$mul_vector_type)->$mul_vector_type {
+                let mut res=[0.0;$size];
+                let sl=rhs.to_slice();
+                for row in 0..$size {
+                    for col in 0..$size {
+                        res[row]+=self[row][col]*sl[col];
+                    }
+                }
+                $mul_vector_type::from_slice(res)
+            }
+
+            fn multiply_respectively(&self, rhs:&Self)->Self {
+                let mut newone=self.clone();
+                for row in 0..$size {
+                    for col in 0..$size {
+                        newone[row][col]*=rhs[row][col];
+                    }
+                }
+                newone
+            }
+
+            fn multiply_scalar(&self, v:f32)->Self {
+                let mut newone=self.clone();
+                for row in 0..$size {
+                    for col in 0..$size {
+                        newone[row][col]*=v;
+                    }
+                }
+                newone
+            }
+
+            fn inverse(&self)->Self {
+                let m = self.to_slice();
+                let mut aug = [[0.0f32; $size * 2]; $size];
+                for row in 0..$size {
+                    for col in 0..$size {
+                        aug[row][col] = m[row][col];
+                    }
+                    aug[row][row + $size] = 1.0;
+                }
+
+                let eps = 1.0e-6f32;
+                for i in 0..$size {
+                    let mut pivot_row = i;
+                    let mut pivot_val = aug[i][i].abs();
+                    for r in (i + 1)..$size {
+                        let v = aug[r][i].abs();
+                        if v > pivot_val {
+                            pivot_val = v;
+                            pivot_row = r;
+                        }
+                    }
+
+                    if pivot_val <= eps {
+                        return Self::zeros();
+                    }
+
+                    if pivot_row != i {
+                        let tmp = aug[i];
+                        aug[i] = aug[pivot_row];
+                        aug[pivot_row] = tmp;
+                    }
+
+                    let pivot = aug[i][i];
+                    for c in 0..($size * 2) {
+                        aug[i][c] /= pivot;
+                    }
+
+                    for r in 0..$size {
+                        if r == i {
+                            continue;
+                        }
+                        let factor = aug[r][i];
+                        if factor == 0.0 {
+                            continue;
+                        }
+                        for c in 0..($size * 2) {
+                            aug[r][c] -= factor * aug[i][c];
+                        }
+                    }
+                }
+
+                let mut inv = [[0.0f32; $size]; $size];
+                for row in 0..$size {
+                    for col in 0..$size {
+                        inv[row][col] = aug[row][col + $size];
+                    }
+                }
+
+                Self::new(inv)
+            }
+
+            fn transpose(&self)->Self {
+                let mut newone=self.clone();
+                for row in 0..$size {
+                    for col in 0..$size {
+                        newone[row][col]*=self[col][row];
+                    }
+                }
+                newone
+            }
+        }
     }
-    pub fn translate(&self, x: f32, y: f32, z: f32)->Matrix4f{
+}
+define_matrix_type!(Matrix4f,4, Vector4f);
+implement_deref!(Matrix4f, [[f32;4];4], data);
+impl Matrix4f {
+    pub fn translate(&self, x: f32, y: f32, z: f32)->Self{
         let mut mat=self.clone();
-        mat[(3,0)]+=x;
-        mat[(3,1)]+=y;
-        mat[(3,2)]+=z;
+        mat[3][0]+=x;
+        mat[3][1]+=y;
+        mat[3][2]+=z;
         mat
     }
 }
-implement_deref!(Matrix4f, Array2<f32>, data);
+define_matrix_type!(Matrix3f,3, Vector3f);
+implement_deref!(Matrix3f, [[f32;3];3], data);
 
-pub fn make_mat4(mat: [[f32; 4]; 4]) -> Matrix4f {
-    Matrix4f::new(mat)
-}
-pub type Matrix3f = Array2<f32>;
-pub fn make_mat3(mat: [[f32; 3]; 3]) -> Matrix3f {
-    Matrix3f::from(mat.to_vec())
-}
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Vector2i {
-    x:i32,
-    y:i32
-}
-impl Vector2i {
-    pub fn new(x: i32, y: i32) -> Self {
-        Self {
-            x,y,
-        }
-    }
-
-    pub fn get_x(&self) -> i32 {
-        self.x
-    }
-    pub fn get_y(&self) -> i32 {
-        self.y
-    }
-    pub fn set_x(&mut self, x: i32) {
-        self.x = x;
-    }
-    pub fn set_y(&mut self, y: i32) {
-        self.y = y;
-    }
-}
-impl BasicVectorOperations for Vector2i {
-    fn length(&self)->f32 {
-        ((self.x.pow(2)+self.y.pow(2)) as f32).sqrt()
-    }
-
-    fn distance_to(&self, v:&Self)->f32 {
-        (((self.x-v.get_x()).pow(2)+(self.y-v.get_y()).pow(2)) as f32).sqrt()
-    }
-}
-impl ScalarMultiplyDiv<i32> for Vector2i {
-    fn multiply(&self, value: i32) -> Self {
-        Self::new(self.x*value, self.y*value)
-    }
-
-    fn div(&self, value: i32) -> Self {
-        Self::new(self.x/value, self.y/value)
-    }
-}
-implement_addsub!(Vector2i,x,y);
-pub fn make_vec2i(x: i32, y: i32) -> Vector2i {
-    Vector2i::new(x, y)
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct EulerAngle {
@@ -412,30 +579,14 @@ pub struct EulerAngle {
     // x
     pub x: f32,
 }
+implement_addsub!(EulerAngle, z, y, x);
+implement_getter_setter!(EulerAngle, f32, x, y ,z);
 impl EulerAngle {
     pub fn new(z: f32, y: f32, x: f32) -> Self {
         Self { z, y, x }
     }
     pub fn by_axis(z: f32, y: f32, x: f32) -> Self {
         Self { z, y, x }
-    }
-    pub fn get_x(&self) -> f32 {
-        self.x
-    }
-    pub fn get_y(&self) -> f32 {
-        self.y
-    }
-    pub fn get_z(&self) -> f32 {
-        self.z
-    }
-    pub fn set_x(&mut self, x: f32) {
-        self.x = x;
-    }
-    pub fn set_y(&mut self, y: f32) {
-        self.y = y;
-    }
-    pub fn set_z(&mut self, z: f32) {
-        self.z = z;
     }
     pub fn rotate(&self, x: f32, y: f32, z: f32) -> Self {
         Self {
@@ -445,4 +596,3 @@ impl EulerAngle {
         }
     }
 }
-implement_addsub!(EulerAngle, z, y, x);

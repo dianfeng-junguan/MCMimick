@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, time::Instant};
 
 use crate::{
-    mathutil::{BasicVectorOperations, ScalarMultiplyDiv, Vector2f, Vector2i, Vector3f, make_vec2i},
+    mathutil::{BasicVectorOperations, ScalarMultiplyDiv, Vector2f, Vector2i, Vector3f},
     noise::perlin_noise_2d,
     utils::Identifier,
 };
@@ -128,7 +128,7 @@ impl World {
             chunk.blocks[local_x][local_y][local_z] = block;
             chunk.height_map[local_x][local_z]=chunk.height_map[local_x][local_z].max(y);
         }
-        self.dirty_chunks.push(make_vec2i(chunk_x, chunk_z));
+        self.dirty_chunks.push(Vector2i::new(chunk_x, chunk_z));
     }
     pub fn get_dirty_chunks(&mut self) -> Vec<Vector2i> {
         self.dirty_chunks
