@@ -10,6 +10,7 @@ use crate::{
 pub enum BlockState {
     AIR,
     DIRT,
+    GRASS_BLOCK,
     STONE,
 }
 impl BlockState {
@@ -18,6 +19,7 @@ impl BlockState {
             BlockState::DIRT => Identifier::new("dirt"),
             BlockState::STONE => Identifier::new("stone"),
             BlockState::AIR => Identifier::new("air"),
+            BlockState::GRASS_BLOCK => Identifier::new("grass_block"),
         }
     }
 }
@@ -57,14 +59,16 @@ impl Chunk {
             for z in 0..16 {
                 let noise_x = (self.x * CHUNK_WIDTH + x) as f32 / CHUNK_WIDTH as f32;
                 let noise_z = (self.z * CHUNK_LENGTH + z) as f32 / CHUNK_LENGTH as f32;
-                let height = perlin_noise_2d(noise_x, noise_z) * 10.0 + 5.0;
+                let height = perlin_noise_2d(noise_x, noise_z) * 25.0 + 5.0;
                 let height = height.round() as usize;
                 self.height_map[x as usize][z as usize] = height as i32;
                 for y in 0..height {
-                    if y == height - 1 {
-                        self.blocks[x as usize][y][z as usize] = BlockState::DIRT;
-                    } else {
-                        self.blocks[x as usize][y][z as usize] = BlockState::STONE;
+                    self.blocks[x as usize][y][z as usize] =if y == height - 1 {
+                        BlockState::GRASS_BLOCK
+                    } else if y>height-3 {
+                        BlockState::DIRT
+                    }else {
+                        BlockState::STONE
                     }
                 }
             }

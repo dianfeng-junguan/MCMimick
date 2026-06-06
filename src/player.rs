@@ -20,6 +20,8 @@ impl Tickable for Player {
         let forward=self.get_direction().multiply_respectively(Vector3f::new(1.0, 0.0, 1.0)).normalize();
         let up=Vector3f::new(0.0, 1.0, 0.0);
         let right=forward.cross(&up);
+        // 检查每个方向的碰撞
+        
         self.offset(forward
                 .multiply((self.moving[0] as i32-self.moving[2] as i32) as f32)
                 .add(right.multiply((self.moving[1] as i32-self.moving[3] as i32) as f32))

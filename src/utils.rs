@@ -1,6 +1,5 @@
 use std::ops::{Deref, DerefMut};
 
-use ndarray::Array1;
 
 use crate::mathutil::{Vector3f, Vector3i};
 

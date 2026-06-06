@@ -3,6 +3,11 @@ use std::{collections::BTreeMap, fs::OpenOptions, io::{Cursor, Read}};
 use glium::{Texture2d, glutin::{display::Display, surface::WindowSurface}, texture::{RawImage2d, Texture2dArray, texture2d}, uniforms::{MagnifySamplerFilter, MinifySamplerFilter, Sampler}};
 
 use crate::utils::Identifier;
+
+pub const TEXTURE_PATH:&str="textures/";
+pub fn resource_path(relative_path:&str)->String{
+    TEXTURE_PATH.to_string()+relative_path
+}
 pub struct Texture{
     pub id:Identifier,
     pub dimensions:(u32,u32),
@@ -24,8 +29,10 @@ impl TextureManager {
 	    texture_array: Texture2dArray::new(display, vec![RawImage2d::from_raw_rgb(vec![0.0f32,0.0f32,0.0f32],(1,1))]).unwrap()
 	};
 	// 初始化
-	texman.load_texture("dirt.png",Identifier::new("dirt"), display);
-	texman.load_texture("stone.png",Identifier::new("stone"), display);
+	texman.load_texture(&resource_path("block/dirt.png"),Identifier::new("dirt"), display);
+	texman.load_texture(&resource_path("block/stone.png"),Identifier::new("stone"), display);
+	texman.load_texture(&resource_path("block/grass_block_top.png"),Identifier::new("grass_block_top"), display);
+	texman.load_texture(&resource_path("block/grass_block_side.png"),Identifier::new("grass_block_side"), display);
 	texman
     }
     pub fn load_texture(&mut self, path:&str, name:Identifier, display:&glium::Display<WindowSurface>){

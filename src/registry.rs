@@ -2,7 +2,7 @@ use std::{error::Error, fmt::{Display}};
 
 use glium::texture;
 
-use crate::utils::{self, Direction, Identifier};
+use crate::{block::{BlockLike, Dirt, GrassBlock, Stone}, utils::{self, Direction, Identifier}};
 
 pub struct BlockTexture {
     pub top:Identifier,
@@ -36,14 +36,15 @@ impl BlockTexture {
 	}
     }
 }
-/// 一个方块注册项，管理云游戏中一个方块的一些全局资源。
+/// 一个方块注册项，管理游戏中一个方块的一些全局资源。
 pub struct BlockDefinition {
     pub id:Identifier,
-    pub texture:BlockTexture
+    pub texture:BlockTexture,
+    pub block:Box<dyn BlockLike>
 }
 impl BlockDefinition {
-    pub fn new(id:Identifier, block_texture:BlockTexture) -> Self {
-	Self { texture:block_texture, id }
+    pub fn new(id:Identifier, block_texture:BlockTexture, block:Box<dyn BlockLike>) -> Self {
+	Self { texture:block_texture, id, block }
     }
 
 }
@@ -85,14 +86,37 @@ impl BlockRegistry {
     pub fn new() -> Self {
 	Self { definitions: Vec::new() }
     }
-    pub fn register(&mut self, id:Identifier, texture:BlockTexture)->Result<(),Box<dyn std::error::Error>> {
+    pub fn register(&mut self, id:Identifier, texture:BlockTexture, block:Box<dyn BlockLike>)->Result<(),Box<dyn std::error::Error>> {
         if self.definitions.iter().any(|b| b.id==id) {
             return Err(Box::new(ReregistrationError::new("Block definition")));
         }
-        self.definitions.push(BlockDefinition::new(id, texture));
+        self.definitions.push(BlockDefinition::new(id, texture, block));
         Ok(())
     }
     pub fn get_definition(&self, id:Identifier)->Option<&BlockDefinition>{
 	self.definitions.iter().find(|d| d.id==id)
     }
+}
+pub fn register_blocks(block_registry:&mut BlockRegistry){
+    block_registry
+        .register(
+            Identifier::new("dirt"),
+            BlockTexture::simple(Identifier::new("dirt")),
+            Box::new(Dirt)
+        )
+        .unwrap();
+    block_registry
+        .register(
+            Identifier::new("stone"),
+            BlockTexture::simple(Identifier::new("stone")),
+            Box::new(Stone)
+        )
+        .unwrap();
+    block_registry
+        .register(
+            Identifier::new("grass_block"),
+            BlockTexture::pillar(Identifier::new("grass_block_top"),Identifier::new("dirt"),Identifier::new("grass_block_side")),
+            Box::new(GrassBlock)
+        )
+        .unwrap();
 }

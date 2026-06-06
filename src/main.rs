@@ -12,6 +12,7 @@ pub mod registry;
 pub mod rendering;
 pub mod resource;
 pub mod utils;
+pub mod block;
 use core::f32;
 use glium::{
     IndexBuffer, Program, Surface, Texture2d,
@@ -40,16 +41,14 @@ use std::{
     io::{self, Cursor, Read},
     sync::{Arc, LazyLock, Mutex},
     thread,
-    time::{self, Instant},
+    time::{self, Duration, Instant},
 };
 use tick::Tickable;
 use utils::{BlockPos, Direction, Identifier};
 use world::{BlockState, CHUNK_HEIGHT, CHUNK_LENGTH, CHUNK_WIDTH};
 
 use crate::{
-    entity::Transform,
-    mathutil::{EulerAngle, Vector2i, Vector3f},
-    player::Player, rendering::RenderSettings,
+    entity::Transform, mathutil::{EulerAngle, Vector2i, Vector3f}, player::Player, registry::register_blocks, rendering::RenderSettings
 };
 
 struct MCMimickApp {
@@ -77,7 +76,7 @@ impl MCMimickApp {
             game_renderer: GameRenderer::new(display),
             block_registry: BlockRegistry::new(),
             player: Player::new(
-                Vector3f::new(0.0, 15.0, 0.0),
+                Vector3f::new(0.0, 30.0, 0.0),
                 EulerAngle::by_axis(-f32::consts::PI / 4.0, -f32::consts::PI / 4.0, 0.0),
                 0.1,
             ),
@@ -179,20 +178,7 @@ fn main() {
     let (window, display) = SimpleWindowBuilder::new().build(&event_loop);
     let mut app_handler = MCMimickApp::new(display, window);
     // registry
-    app_handler
-        .block_registry
-        .register(
-            Identifier::new("dirt"),
-            BlockTexture::simple(Identifier::new("dirt")),
-        )
-        .unwrap();
-    app_handler
-        .block_registry
-        .register(
-            Identifier::new("stone"),
-            BlockTexture::simple(Identifier::new("stone")),
-        )
-        .unwrap();
+    register_blocks(&mut app_handler.block_registry);
     // render settings
     app_handler.render_settings.vision_distance=4;
     let mut world = world::World::new();
@@ -203,14 +189,9 @@ fn main() {
     let timer_thread = thread::spawn(move || {
         static last_time: LazyLock<Mutex<Instant>> = LazyLock::new(|| Mutex::new(Instant::now()));
         while app_handler.game_running {
-            let now = time::Instant::now();
-            let mut last_time_lock = last_time.lock().unwrap();
-            let passed_time = now.duration_since(*last_time_lock);
             // 10ms per tick
-            if passed_time.as_millis() >= 10 {
-                let _=event_loop_proxy.send_event(AdditionalEvent::new());
-                *last_time_lock = now;
-            }
+            thread::sleep(Duration::from_millis(10));
+            let _=event_loop_proxy.send_event(AdditionalEvent::new());
         }
     });
 
