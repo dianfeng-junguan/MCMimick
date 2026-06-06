@@ -78,7 +78,7 @@ impl MCMimickApp {
             player: Player::new(
                 Vector3f::new(0.0, 30.0, 0.0),
                 EulerAngle::by_axis(-f32::consts::PI / 4.0, -f32::consts::PI / 4.0, 0.0),
-                0.1,
+                0.01,
             ),
             render_settings: RenderSettings::new(2),
             world_running: false,

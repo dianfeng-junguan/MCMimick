@@ -10,7 +10,7 @@ use glium::winit::{
 
 use crate::{
     entity::{Collidable, CollidableEntity, CollisionBox, EntityLike, Transform, check_movable},
-    mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f, VectorProduct},
+    mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f, Vector3i, VectorProduct},
     registry::BlockRegistry,
     tick::Tickable,
     utils::{BlockPos, Direction},
@@ -29,8 +29,18 @@ pub struct Player {
     //
     moving: [bool; 6],
 }
-impl EntityLike for Player {}
-impl CollidableEntity for Player {}
+impl EntityLike for Player {
+}
+impl CollidableEntity for Player {
+    fn is_on_ground(&self, world: &mut World, block_registry: &BlockRegistry) -> bool {
+        check_movable(
+            self,
+            &Vector3f::new(0.0, -self.get_gravity(), 0.0),
+            world,
+            block_registry,
+        ).is_some()
+    }
+}
 impl Collidable for Player {
     fn get_collision_box(&self) -> &crate::entity::CollisionBox {
         &self.aabb
@@ -45,51 +55,62 @@ impl Tickable for Player {
         let up = Vector3f::new(0.0, 1.0, 0.0);
         let right = forward.cross(&up);
         // 先计算出移动矢量
-        let delta_x = self.moving[1] as i32 - self.moving[3] as i32 ;
-        let delta_y = self.moving[4] as i32 - self.moving[5] as i32 ;
-        let delta_z= self.moving[0] as i32 - self.moving[2] as i32 ;
-        
-        let mut move_vector=forward
-                .multiply(delta_z as f32)
-                .add(right.multiply(delta_x as f32))
-                .add(up.multiply(delta_y as f32))
-                .multiply(self.get_movement_speed());
+        let delta_x = self.moving[1] as i32 - self.moving[3] as i32;
+        let delta_y = self.moving[4] as i32 - self.moving[5] as i32;
+        let delta_z = self.moving[0] as i32 - self.moving[2] as i32;
+
+        let mut vel = self.get_velocity();
+        // 重力和阻力
+        vel += up.multiply(-self.get_gravity());
+        vel += vel.multiply_respectively(Vector3f::new(-1.0, 0.0, -1.0).multiply(0.1));
+
+        let control_move_vector = forward
+            .multiply(delta_z as f32)
+            .add(right.multiply(delta_x as f32))
+            .multiply(self.get_movement_speed())
+            .add(if self.is_on_ground(world, block_registry) {
+                up.multiply(delta_y as f32*self.get_jump_speed())
+            } else {
+                Vector3f::zero()
+            });
+        let mut move_vector = vel.add(control_move_vector);
         // 取出三个分量
-        let movex=move_vector.multiply_respectively(Vector3f::new(1.0,0.0,0.0)).normalize().multiply(self.get_movement_speed());
-        let movey=move_vector.multiply_respectively(Vector3f::new(0.0,1.0,0.0)).normalize().multiply(self.get_movement_speed());
-        let movez=move_vector.multiply_respectively(Vector3f::new(0.0,0.0,1.0)).normalize().multiply(self.get_movement_speed());
+        let movex = move_vector.multiply_respectively(Vector3f::new(1.0, 0.0, 0.0));
+        let movey = move_vector.multiply_respectively(Vector3f::new(0.0, 1.0, 0.0));
+        let movez = move_vector.multiply_respectively(Vector3f::new(0.0, 0.0, 1.0));
         // 检查世界xyz方向的碰撞而不是玩家局部的xyz碰撞，这样才能实现贴墙滑动
-        let zok = check_movable(
-            self,
-            &movez,
-            world,
-            block_registry,
-        );
-        let xok = check_movable(
-            self,
-            &movex,
-            world,
-            block_registry,
-        );
-        let yok = check_movable(
-            self,
-            &movey,
-            world,
-            block_registry,
-        );
-        if !xok {
+        let zok = check_movable(self, &movez, world, block_registry);
+        let xok = check_movable(self, &movex, world, block_registry);
+        let yok = check_movable(self, &movey, world, block_registry);
+        // 修正位置
+        if let Some(xok)=xok {
             move_vector.set_x(0.0);
+            self.position.set_x(if movex.get_x()>0.0 {
+                xok.min.get_x()-(self.aabb.max.get_x().abs()+0.0)
+            } else {
+                xok.max.get_x()+(self.aabb.min.get_x().abs()+0.0)
+            });
         }
-        if !yok {
+        if let Some(yok)=yok {
             move_vector.set_y(0.0);
+            self.position.set_y(if movey.get_y()>0.0 {
+                yok.min.get_y()-(self.aabb.max.get_y().abs()+0.0)
+            } else {
+                yok.max.get_y()+(self.aabb.min.get_y().abs()+0.0)
+            });
         }
-        if !zok {
+        if let Some(zok)=zok {
             move_vector.set_z(0.0);
+            self.position.set_z(if movez.get_z()>0.0 {
+                zok.min.get_z()-(self.aabb.max.get_z().abs()+0.0)
+            } else {
+                zok.max.get_z()+(self.aabb.min.get_z().abs()+0.0)
+            });
+
         }
 
-        self.offset(
-            move_vector
-        );
+        self.set_velocity(move_vector.clone());
+        self.offset(move_vector);
         // println!("Player position: {:?}", self.position);
     }
 }

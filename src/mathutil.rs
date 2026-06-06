@@ -232,6 +232,9 @@ impl Vector3f {
     pub fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
     }
+    pub fn zero()->Self {
+        Self::new(0.0,0.0,0.0)
+    }
     pub fn cross(&self, other: &Self) -> Self {
         Self {
             x: self.y * other.z - self.z * other.y,
