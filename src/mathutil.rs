@@ -596,3 +596,12 @@ impl EulerAngle {
         }
     }
 }
+
+//====================================================
+pub fn within(v:f32, min:f32, max:f32, contains_border:bool)->bool{
+    if contains_border {
+        min<=v&&max>=v
+    }else {
+        min<v&&max>v
+    }
+}

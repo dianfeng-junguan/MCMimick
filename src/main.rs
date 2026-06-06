@@ -151,7 +151,7 @@ impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
     }
     fn user_event(&mut self, event_loop: &event_loop::ActiveEventLoop, event: AdditionalEvent) {
         // 现在直接当tick事件用
-        self.player.tick();
+        self.player.tick(&mut self.world,&self.block_registry);
         self.world.generate_around(Vector2i::new(self.player.get_position().get_x() as i32/CHUNK_WIDTH, self.player.get_position().get_z() as i32/CHUNK_LENGTH), 8);
     }
 }

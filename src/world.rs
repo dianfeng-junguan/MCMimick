@@ -1,8 +1,10 @@
-use std::{collections::BTreeMap, time::Instant};
+use std::{collections::BTreeMap, sync::Arc, time::Instant};
 
 use crate::{
+    block::BlockLike,
     mathutil::{BasicVectorOperations, ScalarMultiplyDiv, Vector2f, Vector2i, Vector3f},
     noise::perlin_noise_2d,
+    registry::BlockRegistry,
     utils::Identifier,
 };
 
@@ -22,6 +24,12 @@ impl BlockState {
             BlockState::GRASS_BLOCK => Identifier::new("grass_block"),
         }
     }
+    pub fn get_block(&self, block_registry: &BlockRegistry) -> Arc<Box<dyn BlockLike>> {
+        block_registry
+            .get_definition(self.get_id())
+            .expect("blockstate exists but BlockDefinition not registered")
+            .block.clone()
+    }
 }
 pub const CHUNK_WIDTH: i32 = 16;
 pub const CHUNK_HEIGHT: i32 = 256;
@@ -31,7 +39,7 @@ pub struct Chunk {
     pub x: i32,
     pub z: i32,
     blocks: [[[BlockState; CHUNK_LENGTH as usize]; CHUNK_HEIGHT as usize]; CHUNK_WIDTH as usize],
-    height_map:[[i32;CHUNK_LENGTH as usize];CHUNK_WIDTH as usize],
+    height_map: [[i32; CHUNK_LENGTH as usize]; CHUNK_WIDTH as usize],
 }
 impl Chunk {
     pub fn new(x: i32, z: i32) -> Self {
@@ -40,16 +48,16 @@ impl Chunk {
             z,
             blocks: [[[BlockState::AIR; CHUNK_WIDTH as usize]; CHUNK_HEIGHT as usize];
                 CHUNK_LENGTH as usize],
-            height_map: [[0;CHUNK_LENGTH as usize];CHUNK_WIDTH as usize],
+            height_map: [[0; CHUNK_LENGTH as usize]; CHUNK_WIDTH as usize],
         }
     }
-    pub fn get_block(&self, x:i32, y:i32, z:i32)->Option<BlockState>{
-        if x<0||y<0||z<0||x>=CHUNK_WIDTH||y>=CHUNK_HEIGHT||z>=CHUNK_LENGTH {
+    pub fn get_block(&self, x: i32, y: i32, z: i32) -> Option<BlockState> {
+        if x < 0 || y < 0 || z < 0 || x >= CHUNK_WIDTH || y >= CHUNK_HEIGHT || z >= CHUNK_LENGTH {
             return None;
         }
         Some(self.blocks[x as usize][y as usize][z as usize])
     }
-    pub fn get_height(&self, x: i32, z: i32)->i32{
+    pub fn get_height(&self, x: i32, z: i32) -> i32 {
         self.height_map[x as usize][z as usize]
     }
     pub fn generate(&mut self) {
@@ -63,11 +71,11 @@ impl Chunk {
                 let height = height.round() as usize;
                 self.height_map[x as usize][z as usize] = height as i32;
                 for y in 0..height {
-                    self.blocks[x as usize][y][z as usize] =if y == height - 1 {
+                    self.blocks[x as usize][y][z as usize] = if y == height - 1 {
                         BlockState::GRASS_BLOCK
-                    } else if y>height-3 {
+                    } else if y > height - 3 {
                         BlockState::DIRT
-                    }else {
+                    } else {
                         BlockState::STONE
                     }
                 }
@@ -100,14 +108,13 @@ impl World {
             |chunk| Some(chunk.blocks[local_x][local_y][local_z]),
         )
     }
-    pub fn get_height(&self, x:i32, z:i32)->Option<i32>{
+    pub fn get_height(&self, x: i32, z: i32) -> Option<i32> {
         let chunk_x = x.div_euclid(16);
         let chunk_z = z.div_euclid(16);
         let local_x = x.rem_euclid(16);
         let local_z = z.rem_euclid(16);
-        
-        let Some(chunk)=self.chunks
-        .get(&(chunk_x, chunk_z))else{
+
+        let Some(chunk) = self.chunks.get(&(chunk_x, chunk_z)) else {
             return None;
         };
         Some(chunk.get_height(local_x, local_z))
@@ -122,15 +129,13 @@ impl World {
         let local_z = z.rem_euclid(16) as usize;
         let local_y = y as usize;
         {
-            let chunk=self.chunks
-            .entry((chunk_x, chunk_z))
-            .or_insert_with(|| {
+            let chunk = self.chunks.entry((chunk_x, chunk_z)).or_insert_with(|| {
                 let mut chunk = Chunk::new(chunk_x, chunk_z);
                 chunk.generate();
                 chunk
             });
             chunk.blocks[local_x][local_y][local_z] = block;
-            chunk.height_map[local_x][local_z]=chunk.height_map[local_x][local_z].max(y);
+            chunk.height_map[local_x][local_z] = chunk.height_map[local_x][local_z].max(y);
         }
         self.dirty_chunks.push(Vector2i::new(chunk_x, chunk_z));
     }
@@ -139,8 +144,8 @@ impl World {
             .drain(0..self.dirty_chunks.len())
             .collect()
     }
-    pub fn has_dirty_chunks(&self) ->bool{
-        self.dirty_chunks.len()>0
+    pub fn has_dirty_chunks(&self) -> bool {
+        self.dirty_chunks.len() > 0
     }
     pub fn init_genereate(&mut self) {
         let init_generate_range = 3;
@@ -156,17 +161,21 @@ impl World {
             }
         }
     }
-    pub fn generate_around(&mut self, pos_in_chunk:Vector2i, distance_in_chunk:i32){
-        let mut gen_chunk_num=0;
-        for x in -distance_in_chunk+pos_in_chunk.get_x()..=distance_in_chunk+pos_in_chunk.get_x() {
-            for z in -distance_in_chunk+pos_in_chunk.get_y()..=distance_in_chunk+pos_in_chunk.get_y() {
-                if pos_in_chunk.distance_to(&Vector2i::new(x, z))>distance_in_chunk as f32 {
+    pub fn generate_around(&mut self, pos_in_chunk: Vector2i, distance_in_chunk: i32) {
+        let mut gen_chunk_num = 0;
+        for x in
+            -distance_in_chunk + pos_in_chunk.get_x()..=distance_in_chunk + pos_in_chunk.get_x()
+        {
+            for z in
+                -distance_in_chunk + pos_in_chunk.get_y()..=distance_in_chunk + pos_in_chunk.get_y()
+            {
+                if pos_in_chunk.distance_to(&Vector2i::new(x, z)) > distance_in_chunk as f32 {
                     continue;
                 }
-                self.chunks.entry((x,z)).or_insert_with(|| {
-                    let mut chunk=Chunk::new(x, z);
+                self.chunks.entry((x, z)).or_insert_with(|| {
+                    let mut chunk = Chunk::new(x, z);
                     chunk.generate();
-                    gen_chunk_num+=1;
+                    gen_chunk_num += 1;
                     self.dirty_chunks.push(Vector2i::new(x, z));
                     chunk
                 });

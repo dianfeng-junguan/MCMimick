@@ -1,8 +1,8 @@
-use std::{error::Error, fmt::{Display}};
+use std::{error::Error, fmt::Display, sync::Arc};
 
 use glium::texture;
 
-use crate::{block::{BlockLike, Dirt, GrassBlock, Stone}, utils::{self, Direction, Identifier}};
+use crate::{block::{Air, BlockLike, Dirt, GrassBlock, Stone}, utils::{self, Direction, Identifier}};
 
 pub struct BlockTexture {
     pub top:Identifier,
@@ -40,11 +40,11 @@ impl BlockTexture {
 pub struct BlockDefinition {
     pub id:Identifier,
     pub texture:BlockTexture,
-    pub block:Box<dyn BlockLike>
+    pub block:Arc<Box<dyn BlockLike>>
 }
 impl BlockDefinition {
     pub fn new(id:Identifier, block_texture:BlockTexture, block:Box<dyn BlockLike>) -> Self {
-	Self { texture:block_texture, id, block }
+	Self { texture:block_texture, id, block: Arc::new(block) }
     }
 
 }
@@ -98,6 +98,13 @@ impl BlockRegistry {
     }
 }
 pub fn register_blocks(block_registry:&mut BlockRegistry){
+    block_registry
+        .register(
+            Identifier::new("air"),
+            BlockTexture::simple(Identifier::new("air")),
+            Box::new(Air)
+        )
+        .unwrap();
     block_registry
         .register(
             Identifier::new("dirt"),

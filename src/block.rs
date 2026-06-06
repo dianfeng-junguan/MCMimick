@@ -6,6 +6,20 @@ pub trait BlockLike {
     fn is_transparent(&self)->bool;
 }
 
+pub struct Air;
+impl BlockLike for Air {
+    fn get_hardness(&self)->f32 {
+        0.0
+    }
+
+    fn is_solid(&self)->bool {
+        false
+    }
+
+    fn is_transparent(&self)->bool {
+        true
+    }
+}
 pub struct Dirt;
 impl BlockLike for Dirt {
     fn get_hardness(&self)->f32 {
