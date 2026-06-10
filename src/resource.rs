@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, fs::OpenOptions, io::{Cursor, Read}};
 
 use glium::{Texture2d, glutin::{display::Display, surface::WindowSurface}, texture::{RawImage2d, Texture2dArray, texture2d}, uniforms::{MagnifySamplerFilter, MinifySamplerFilter, Sampler}};
+use rusttype::Font;
 
 use crate::utils::Identifier;
 
@@ -70,4 +71,22 @@ pub fn load_into_texture2d(path:&str,display:&glium::Display<WindowSurface>)->Te
     let dimensions=image.dimensions();   
     let texture=texture2d::Texture2d::new(display, glium::texture::RawImage2d::from_raw_rgba_reversed(&image.into_raw(), dimensions)).expect("failed to load texture from image");
     texture
+}
+pub struct FontManager{
+    fonts:Vec<Font<'static>>
+}
+impl FontManager {
+    pub fn new()->Self{
+        Self { 
+            fonts: Vec::new()
+        }
+    }
+    pub fn load_fonts(&mut self){
+        self.fonts.push(Font::try_from_vec({
+            std::fs::read(&resource_path("font/iosevka.ttc")).expect("failed to read to font file")
+        }).expect("failed to load the font"));
+    }
+    pub fn get_font(&self,index:usize)->&Font<'static> {
+        self.fonts.get(index).unwrap()
+    }
 }

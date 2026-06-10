@@ -6,24 +6,20 @@ use std::{
 };
 
 use glium::{
-    Depth, DrawParameters, Frame, IndexBuffer, Program, Surface, VertexBuffer, draw_parameters,
-    glutin::{display::Display, surface::WindowSurface},
-    program::Uniform,
-    texture::texture2d,
-    uniforms::{AsUniformValue, MagnifySamplerFilter, MinifySamplerFilter},
+    BackfaceCullingMode, Depth, Display, DrawParameters, Frame, IndexBuffer, Program, Surface, VertexBuffer, draw_parameters, glutin::surface::WindowSurface, index::{self, NoIndices}, program::Uniform, texture::{RawImage2d, texture2d}, uniforms::{AsUniformValue, MagnifySamplerFilter, MinifySamplerFilter}
 };
-use image::imageops::FilterType::Nearest;
+use image::{DynamicImage, GenericImage, Rgba, imageops::FilterType::Nearest};
+use rusttype::Font;
 
 use crate::{
     MCMimickApp,
     mathutil::{
-        Matrix4f, MatrixBetweenSlice, MatrixValues, Normalizable, Vector2i, Vector3f,
-        VectorBetweenSlice,
+        Matrix4f, MatrixBetweenSlice, MatrixValues, Normalizable, Vector2f, Vector2i, Vector3f, VectorBetweenSlice
     },
     mesh::{Vertex, WorldMesh},
     player::Player,
     registry::BlockRegistry,
-    resource::TextureManager,
+    resource::{FontManager, TextureManager},
     world::{self, CHUNK_LENGTH, CHUNK_WIDTH, Chunk, World},
 };
 
@@ -134,7 +130,7 @@ impl RenderSettings {
 pub struct GameRenderer {
     programs: BTreeMap<String, Program>,
     world_renderer: WorldRenderer,
-
+    gui_renderer:GUIRenderer,
     pub display: glium::Display<WindowSurface>,
 }
 impl GameRenderer {
@@ -143,24 +139,21 @@ impl GameRenderer {
             programs: BTreeMap::new(),
             world_renderer: WorldRenderer::new(),
             display: display,
+            gui_renderer: GUIRenderer::new(),
         };
         // load shaders
-        let vertex_shader_file = OpenOptions::new()
-            .read(true)
-            .open("vsh.glsl")
-            .expect("failed to open the vsh file");
-        let fragment_shader_file = OpenOptions::new()
-            .read(true)
-            .open("fsh.glsl")
-            .expect("failed to open the fsh file");
-        let vertex_shader_src =
-            io::read_to_string(vertex_shader_file).expect("failed to read the vsh file");
-        let fragment_shader_src =
-            io::read_to_string(fragment_shader_file).expect("failed to read the fsh file");
-        let program =
-            Program::from_source(&gr.display, &vertex_shader_src, &fragment_shader_src, None)
-                .expect("failed creating the shader program");
-        gr.set_program("program", program);
+        let shader_paths=[
+            "world",
+            "blit"
+        ];
+        for shpath in shader_paths {
+            let vertex_shader_src = std::fs::read_to_string("shaders/".to_string()+shpath+".vsh").expect("failed to open the vsh file");
+            let fragment_shader_src = std::fs::read_to_string("shaders/".to_string()+shpath+".fsh").expect("failed to open the fsh file");
+            let program =
+                Program::from_source(&gr.display, &vertex_shader_src, &fragment_shader_src, None)
+                    .expect("failed creating the shader program");
+            gr.set_program(shpath, program);
+        }
 
         gr
     }
@@ -182,6 +175,7 @@ impl GameRenderer {
         world: &mut World,
         player: &Player,
         render_settings: &RenderSettings,
+        font_manager:&FontManager
     ) {
         let mut frame = self.display.draw();
         frame.clear_color_and_depth((0., 0., 0., 1.), 1.0);
@@ -197,7 +191,7 @@ impl GameRenderer {
             render_settings,
         );
         // gui
-
+        self.gui_renderer.render(&mut frame, &mut self.display, font_manager, &self.programs);
         frame.finish().expect("failed creating frame");
     }
 }
@@ -320,7 +314,7 @@ impl WorldRenderer {
                     &chunk_buffer.vertex_buffer,
                     &chunk_buffer.index_buffer,
                     programs
-                        .get("program")
+                        .get("world")
                         .expect("failed to find the shader program"),
                     &uniform! {
                         transform: transform_matrix.to_slice(),
@@ -333,5 +327,99 @@ impl WorldRenderer {
                 )
                 .expect("failed to draw the frame");
         }
+    }
+}
+
+struct TextRenderer{
+}
+impl TextRenderer {
+    fn new()->Self{
+        Self {  }
+    }
+    fn draw_text(&mut self, text:&str, position:Vector2f, size:f32, frame:&mut Frame, display:&Display<WindowSurface>, font_manager:&FontManager, programs:&BTreeMap<String,Program>){
+        let font=font_manager.get_font(0);
+        // Desired font pixel height
+        let height: f32 = size; 
+        let pixel_height = height.ceil() as usize;
+
+        let scale = rusttype::Scale {
+            x: height,
+            y: height,
+        };
+
+        // The origin of a line of text is at the baseline (roughly where
+        // non-descending letters sit). We don't want to clip the text, so we shift
+        // it down with an offset when laying it out. v_metrics.ascent is the
+        // distance between the baseline and the highest edge of any glyph in
+        // the font. That's enough to guarantee that there's no clipping.
+        let v_metrics = font.v_metrics(scale);
+        let offset = rusttype::point(0.0, v_metrics.ascent);
+
+        // Glyphs to draw for "RustType". Feel free to try other strings.
+        let glyphs: Vec<_> = font.layout(text, scale, offset).collect();
+            // work out the layout size
+        let glyphs_height = (v_metrics.ascent - v_metrics.descent).ceil() as u32;
+        let (glyphs_width, min_x, min_y) = {
+            let min_x = glyphs
+                .first()
+                .map(|g| g.pixel_bounding_box().unwrap().min.x)
+                .unwrap();
+            let max_x = glyphs
+                .last()
+                .map(|g| g.pixel_bounding_box().unwrap().max.x)
+                .unwrap();
+            let min_y = glyphs
+                .iter()
+                .filter_map(|g| g.pixel_bounding_box().map(|bb| bb.min.y))
+                .min()
+                .unwrap_or(0);
+            ((max_x - min_x) as u32, min_x, min_y)
+        };
+
+        let mut text_image=DynamicImage::new_rgba8(glyphs_width+10, glyphs_height+10).to_rgba8();
+        text_image.fill(0);
+        let text_color=(255,255,255);
+        for g in glyphs {
+            if let Some(bb) = g.pixel_bounding_box() {
+                g.draw(|x, y, v| {
+                    text_image.put_pixel((x as i32 + bb.min.x - min_x) as u32, (y as i32 + bb.min.y - min_y) as u32, Rgba([text_color.0,text_color.1,text_color.2,(v*255.0) as u8]));
+                })
+            }
+        }
+        let screen_dimensions=frame.get_dimensions();
+        let text_pos=(position.get_x()/screen_dimensions.0 as f32,position.get_y()/screen_dimensions.1 as f32);
+        let text_size=(glyphs_width as f32/screen_dimensions.0 as f32,glyphs_height as f32/screen_dimensions.1 as f32);
+        let vertices=vec![
+            Vertex::new(text_pos.0, text_pos.1, 0.0, [1.0,1.0,1.0,1.0], [0.0,1.0], [0.0,0.0,1.0], 0),
+            Vertex::new(text_pos.0+text_size.0, text_pos.1, 0.0, [1.0,1.0,1.0,1.0], [1.0,1.0], [0.0,0.0,1.0], 0),
+            Vertex::new(text_pos.0+text_size.0, text_pos.1-text_size.1, 0.0, [1.0,1.0,1.0,1.0], [1.0,0.0], [0.0,0.0,1.0], 0),
+            Vertex::new(text_pos.0+text_size.0, text_pos.1-text_size.1, 0.0, [1.0,1.0,1.0,1.0], [1.0,0.0], [0.0,0.0,1.0], 0),
+            Vertex::new(text_pos.0, text_pos.1-text_size.1, 0.0, [1.0,1.0,1.0,1.0], [0.0,0.0], [0.0,0.0,1.0], 0),
+            Vertex::new(text_pos.0, text_pos.1, 0.0, [1.0,1.0,1.0,1.0], [0.0,1.0], [0.0,0.0,1.0], 0),
+        ];
+        let vertexbuffer=VertexBuffer::new(display, &vertices).unwrap();
+        frame.draw(&vertexbuffer, &index::NoIndices(index::PrimitiveType::TrianglesList), programs.get("blit").unwrap(), &uniform! {
+            text:texture2d::Texture2d::new(display,RawImage2d::from_raw_rgba_reversed(&text_image, text_image.dimensions())).unwrap()
+        }, &DrawParameters{
+            depth:Depth { test: glium::DepthTest::Overwrite, write: false, ..Default::default() },
+            blend: glium::Blend::alpha_blending(),
+            backface_culling:BackfaceCullingMode::CullingDisabled,
+            ..Default::default()
+        }).unwrap();
+        
+    }
+}
+pub struct GUIRenderer{
+    text_renderer:TextRenderer
+}
+impl GUIRenderer {
+    pub fn new()->Self{
+        Self {
+            text_renderer: TextRenderer::new(),
+        }
+    }
+    pub fn render(&mut self, frame:&mut Frame, display:&Display<WindowSurface>,font_manager:&FontManager,programs:&BTreeMap<String,Program>) {
+        let frame_size=frame.get_dimensions();
+        self.text_renderer.draw_text("MCMimick", Vector2f::new(-(frame_size.0 as f32), (frame_size.1 as f32)), 120., frame, display, font_manager, programs);
     }
 }

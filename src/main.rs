@@ -48,7 +48,7 @@ use utils::{BlockPos, Direction, Identifier};
 use world::{BlockState, CHUNK_HEIGHT, CHUNK_LENGTH, CHUNK_WIDTH};
 
 use crate::{
-    entity::Transform, mathutil::{EulerAngle, Vector2i, Vector3f}, player::Player, registry::register_blocks, rendering::RenderSettings
+    entity::Transform, mathutil::{EulerAngle, Vector2i, Vector3f}, player::Player, registry::register_blocks, rendering::RenderSettings, resource::FontManager
 };
 
 struct MCMimickApp {
@@ -56,6 +56,7 @@ struct MCMimickApp {
     game_running: bool,
     
     texture_manager: TextureManager,
+    font_manager: FontManager,
     // world
     world: world::World,
     world_running:bool,
@@ -83,6 +84,7 @@ impl MCMimickApp {
             render_settings: RenderSettings::new(2),
             world_running: false,
             game_running: true,
+            font_manager: FontManager::new(),
         }
     }
 }
@@ -108,7 +110,8 @@ impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
                     &self.block_registry,
                     &mut self.world,
                     &self.player,
-                    &self.render_settings
+                    &self.render_settings,
+                    &self.font_manager
                 );
             }
             WindowEvent::KeyboardInput {
@@ -179,6 +182,7 @@ fn main() {
     let mut app_handler = MCMimickApp::new(display, window);
     // registry
     register_blocks(&mut app_handler.block_registry);
+    app_handler.font_manager.load_fonts();
     // render settings
     app_handler.render_settings.vision_distance=4;
     let mut world = world::World::new();
