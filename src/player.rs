@@ -1,8 +1,9 @@
+use core::panic;
 use std::{collections::BTreeMap, ops::{Add, AddAssign}};
 
 use glium::winit::{event::KeyEvent, keyboard::{NamedKey, SmolStr}};
 
-use crate::{entity::Transform, mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f, VectorProduct}, tick::Tickable};
+use crate::{collision::{AABB, CollisionShape}, entity::Transform, mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f, Vector3i, VectorProduct}, tick::Tickable, world::{BlockState, World}};
 
 pub struct Player{
     pub position:Vector3f,
@@ -11,21 +12,130 @@ pub struct Player{
     pub velocity:Vector3f,
 
     pub speed:f32,
-
+    collision_shape:CollisionShape,
     //
     moving:[bool;6],
 }
 impl Tickable for Player {
-    fn tick(&mut self) {
+    fn tick(&mut self, world:&World) {
         let forward=self.get_direction().multiply_respectively(Vector3f::new(1.0, 0.0, 1.0)).normalize();
         let up=Vector3f::new(0.0, 1.0, 0.0);
         let right=forward.cross(&up);
-        self.offset(forward
+
+        let mut final_speed_vector=forward
                 .multiply((self.moving[0] as i32-self.moving[2] as i32) as f32)
                 .add(right.multiply((self.moving[1] as i32-self.moving[3] as i32) as f32))
                 .add(up.multiply((self.moving[4] as i32-self.moving[5] as i32) as f32))
-                .multiply(self.get_movement_speed())
-        );
+                .multiply(self.get_movement_speed());
+        
+        // 检查碰撞
+        // 分轴检测
+        let mut player_pos = self.get_position();
+        let step= 1.0f32;
+        fn correct_axis(axis:i32, world: &World, final_speed_vector: &mut Vector3f, player_pos: &mut Vector3f, collision_shape:&CollisionShape, step: f32){
+            // x
+            let check_part = match axis {
+                0=>final_speed_vector.get_x(),
+                1=>final_speed_vector.get_y(),
+                2=>final_speed_vector.get_z(),
+                _=>panic!("wrong direction")
+            };
+            let considering_aabb = 
+                if check_part>0.0 {
+                    match axis {
+                        0=>collision_shape.get_max_x(),
+                        1=>collision_shape.get_max_y(),
+                        2=>collision_shape.get_max_z(),
+                        _=>panic!("wrong direction")
+                    }
+                } else {
+                    match axis {
+                        0=>collision_shape.get_min_x(),
+                        1=>collision_shape.get_min_y(),
+                        2=>collision_shape.get_min_z(),
+                        _=>panic!("wrong direction")
+                    }
+                };
+            for ix in 0..(check_part.abs()/step).ceil() as i32 {
+                // 根据运动方向加偏移到碰撞箱的“前沿”，而不是按照玩家中心点计算
+                let step_len = ((step+1.0)*ix as f32).min(check_part.abs())*check_part.signum();
+                let try_pos = player_pos.clone() + 
+                match axis {
+                    0=>Vector3f::new(considering_aabb, 0.0, 0.0),
+                    1=>Vector3f::new(0.0, considering_aabb,  0.0),
+                    2=>Vector3f::new(0.0, 0.0, considering_aabb),
+                    _=>panic!("wrong direction")
+                } + 
+                match axis {
+                    0=>Vector3f::new(step_len, 0.0, 0.0),
+                    1=>Vector3f::new(0.0, step_len,  0.0),
+                    2=>Vector3f::new(0.0, 0.0, step_len),
+                    _=>panic!("wrong direction")
+                };
+                // 按照运动方向获取“前方”的方块
+                let dest_blockpos = if check_part>0.0 {
+                    Vector3f::new(try_pos.get_x().floor(), try_pos.get_y().floor(), try_pos.get_z().floor())
+                } else {
+                    Vector3f::new(try_pos.get_x().ceil() -1.0, try_pos.get_y().ceil() -1.0, try_pos.get_z().ceil() -1.0)
+                };
+                if let Some(blk) = world.get_block(dest_blockpos.get_x() as i32,dest_blockpos.get_y() as i32,dest_blockpos.get_z() as i32) {
+                    if blk!=BlockState::AIR {
+                        // 有方块阻挡
+                        // 减去重叠部分进行修正
+                        let dstblk_pos = if check_part>0.0 {
+                            // 正方向
+                            match axis {
+                                0=>dest_blockpos.get_x(),
+                                1=>dest_blockpos.get_y(),
+                                2=>dest_blockpos.get_z(),
+                                _=>panic!("wrong direction")
+                            }
+                        }else{
+                            // 反方向，取方块的另一边
+                            match axis {
+                                0=>dest_blockpos.get_x()+1.0,
+                                1=>dest_blockpos.get_y()+1.0,
+                                2=>dest_blockpos.get_z()+1.0,
+                                _=>panic!("wrong direction")
+                            }
+                        };
+                        let player_pos_part = match axis {
+                            0=>player_pos.get_x(),
+                            1=>player_pos.get_y(),
+                            2=>player_pos.get_z(),
+                            _=>panic!("wrong direction")
+                        };
+                        let dis = {
+                            let mut dis = dstblk_pos - player_pos_part - considering_aabb;
+                            // 漂移误差
+                            if dis.abs() < 1e-6 {
+                                dis=0.0;
+                            }
+                            dis
+                        };
+                        match axis {
+                            0=>final_speed_vector.set_x(dis),
+                            1=>final_speed_vector.set_y(dis),
+                            2=>final_speed_vector.set_z(dis),
+                            _=>panic!("wrong direction")
+                        };
+                        break;
+                    }
+                }
+            }
+            // 模拟移动修正后的距离，用于后面轴的计算
+            match axis {
+                0=>*player_pos=player_pos.clone().add(Vector3f::new(final_speed_vector.get_x(), 0.0, 0.0)),
+                1=>*player_pos=player_pos.clone().add(Vector3f::new(0.0,final_speed_vector.get_y(), 0.0)),
+                2=>*player_pos=player_pos.clone().add(Vector3f::new(0.0,0.0, final_speed_vector.get_z())),
+                _=>panic!("wrong direction")
+            };
+        }
+        correct_axis(0, world, &mut final_speed_vector, &mut player_pos, &self.collision_shape, step);
+        correct_axis(1, world, &mut final_speed_vector, &mut player_pos, &self.collision_shape, step);
+        correct_axis(2, world, &mut final_speed_vector, &mut player_pos, &self.collision_shape, step);
+
+        self.offset(final_speed_vector);
         // println!("Player position: {:?}", self.position);
     }
 }
@@ -85,7 +195,10 @@ impl Transform for Player {
 }
 impl Player {
     pub fn new(position:Vector3f, rotation:EulerAngle, speed:f32) -> Self {
-        Self { position, rotation, speed, velocity: Vector3f::new(0.0, 0.0, 0.0), moving: [false;6] }
+        Self { position, rotation, speed, velocity: Vector3f::new(0.0, 0.0, 0.0), moving: [false;6], collision_shape: CollisionShape::single(AABB::new(
+                Vector3f::new(-0.4, -1.6, -0.4),
+                Vector3f::new(0.4, 0.2, 0.4)))
+        }
     }
     pub fn consume_keyevent(&mut self, event:KeyEvent){
 	let pressed=event.state.is_pressed();

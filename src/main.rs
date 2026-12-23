@@ -12,6 +12,7 @@ pub mod registry;
 pub mod rendering;
 pub mod resource;
 pub mod utils;
+pub mod collision;
 use core::f32;
 use glium::{
     IndexBuffer, Program, Surface, Texture2d,
@@ -47,9 +48,7 @@ use utils::{BlockPos, Direction, Identifier};
 use world::{BlockState, CHUNK_HEIGHT, CHUNK_LENGTH, CHUNK_WIDTH};
 
 use crate::{
-    entity::Transform,
-    mathutil::{EulerAngle, Vector2i, Vector3f},
-    player::Player, rendering::RenderSettings,
+    collision::{AABB, CollisionShape}, entity::Transform, mathutil::{EulerAngle, Vector2i, Vector3f}, player::Player, rendering::RenderSettings,
 };
 
 struct MCMimickApp {
@@ -152,7 +151,7 @@ impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
     }
     fn user_event(&mut self, event_loop: &event_loop::ActiveEventLoop, event: AdditionalEvent) {
         // 现在直接当tick事件用
-        self.player.tick();
+        self.player.tick(&self.world);
         self.world.generate_around(Vector2i::new(self.player.get_position().get_x() as i32/CHUNK_WIDTH, self.player.get_position().get_z() as i32/CHUNK_LENGTH), 8);
     }
 }
@@ -184,6 +183,7 @@ fn main() {
         .register(
             Identifier::new("dirt"),
             BlockTexture::simple(Identifier::new("dirt")),
+            CollisionShape::single(AABB::new(Vector3f::new(0.0, 0.0, 0.0), Vector3f::new(1.0, 1.0, 1.0)))
         )
         .unwrap();
     app_handler
@@ -191,6 +191,7 @@ fn main() {
         .register(
             Identifier::new("stone"),
             BlockTexture::simple(Identifier::new("stone")),
+            CollisionShape::single(AABB::new(Vector3f::new(0.0, 0.0, 0.0), Vector3f::new(1.0, 1.0, 1.0)))
         )
         .unwrap();
     // render settings
