@@ -32,7 +32,7 @@ impl Tickable for Player {
         // 分轴检测
         let mut player_pos = self.get_position();
         let step= 1.0f32;
-        fn correct_axis(axis:i32, world: &World, final_speed_vector: &mut Vector3f, player_pos: &mut Vector3f, collision_shape:&CollisionShape, step: f32){
+        fn correct_axis(axis:i32, world: &World, final_speed_vector: &mut Vector3f, player_pos: &mut Vector3f, collision_shape:&CollisionShape, step: f32, aabb_bias: Vector3f){
             // x
             let check_part = match axis {
                 0=>final_speed_vector.get_x(),
@@ -58,12 +58,13 @@ impl Tickable for Player {
                 };
             for ix in 0..(check_part.abs()/step).ceil() as i32 {
                 // 根据运动方向加偏移到碰撞箱的“前沿”，而不是按照玩家中心点计算
-                let step_len = ((step+1.0)*ix as f32).min(check_part.abs())*check_part.signum();
+                let step_len = (step*(ix+1) as f32).min(check_part.abs())*check_part.signum();
                 let try_pos = player_pos.clone() + 
                 match axis {
-                    0=>Vector3f::new(considering_aabb, 0.0, 0.0),
-                    1=>Vector3f::new(0.0, considering_aabb,  0.0),
-                    2=>Vector3f::new(0.0, 0.0, considering_aabb),
+                    // aabb_bias 用来移动到碰撞箱前沿平面指定点处
+                    0=>Vector3f::new(considering_aabb, aabb_bias.get_y(), aabb_bias.get_z()),
+                    1=>Vector3f::new(aabb_bias.get_x(), considering_aabb,  aabb_bias.get_z()),
+                    2=>Vector3f::new(aabb_bias.get_x(), aabb_bias.get_y(), considering_aabb),
                     _=>panic!("wrong direction")
                 } + 
                 match axis {
@@ -72,12 +73,33 @@ impl Tickable for Player {
                     2=>Vector3f::new(0.0, 0.0, step_len),
                     _=>panic!("wrong direction")
                 };
+                fn get_block_coord(pos: f32, bias: f32) -> f32 {
+                    if bias > 0.0 {
+                        pos.ceil() - 1.0
+                    } else {
+                        pos.floor()
+                    }
+                }
                 // 按照运动方向获取“前方”的方块
-                let dest_blockpos = if check_part>0.0 {
-                    Vector3f::new(try_pos.get_x().floor(), try_pos.get_y().floor(), try_pos.get_z().floor())
-                } else {
-                    Vector3f::new(try_pos.get_x().ceil() -1.0, try_pos.get_y().ceil() -1.0, try_pos.get_z().ceil() -1.0)
-                };
+                let dest_blockpos = Vector3f::new(
+                    if axis == 0 {
+                        try_pos.get_x().floor()
+                    } else {
+                        get_block_coord(try_pos.get_x(), aabb_bias.get_x())
+                    },
+
+                    if axis == 1 {
+                        try_pos.get_y().floor()
+                    } else {
+                        get_block_coord(try_pos.get_y(), aabb_bias.get_y())
+                    },
+
+                    if axis == 2 {
+                        try_pos.get_z().floor()
+                    } else {
+                        get_block_coord(try_pos.get_z(), aabb_bias.get_z())
+                    },
+                );
                 if let Some(blk) = world.get_block(dest_blockpos.get_x() as i32,dest_blockpos.get_y() as i32,dest_blockpos.get_z() as i32) {
                     if blk!=BlockState::AIR {
                         // 有方块阻挡
@@ -111,7 +133,11 @@ impl Tickable for Player {
                             if dis.abs() < 1e-6 {
                                 dis=0.0;
                             }
-                            dis
+                            if check_part > 0.0 {
+                                dis.clamp(0.0, check_part)
+                            } else {
+                                dis.clamp(check_part, 0.0)
+                            }
                         };
                         match axis {
                             0=>final_speed_vector.set_x(dis),
@@ -123,17 +149,36 @@ impl Tickable for Player {
                     }
                 }
             }
-            // 模拟移动修正后的距离，用于后面轴的计算
-            match axis {
-                0=>*player_pos=player_pos.clone().add(Vector3f::new(final_speed_vector.get_x(), 0.0, 0.0)),
-                1=>*player_pos=player_pos.clone().add(Vector3f::new(0.0,final_speed_vector.get_y(), 0.0)),
-                2=>*player_pos=player_pos.clone().add(Vector3f::new(0.0,0.0, final_speed_vector.get_z())),
-                _=>panic!("wrong direction")
+        }
+        let aabb = self.collision_shape.boxes.get(0).unwrap();
+        let maxv= &aabb.max;
+        let minv= &aabb.min;
+        let dir_vectors = vec![Vector3f::new(0.0,1.0,1.0),Vector3f::new(1.0,0.0,1.0),Vector3f::new(1.0,1.0,0.0)];
+        macro_rules! coraxis {
+            ($dir:literal,$x:ident,$y:ident,$z:ident) => {
+                correct_axis($dir, world, &mut final_speed_vector, &mut player_pos, &self.collision_shape, step, Vector3f::new($x.get_x(),$y.get_y(),$z.get_z()));
             };
         }
-        correct_axis(0, world, &mut final_speed_vector, &mut player_pos, &self.collision_shape, step);
-        correct_axis(1, world, &mut final_speed_vector, &mut player_pos, &self.collision_shape, step);
-        correct_axis(2, world, &mut final_speed_vector, &mut player_pos, &self.collision_shape, step);
+        // 检测四个角
+        coraxis!(0,minv,minv,minv);
+        coraxis!(0,minv,minv,maxv);
+        coraxis!(0,minv,maxv,minv);
+        coraxis!(0,minv,maxv,maxv);
+        // 模拟移动修正后的距离，用于后面轴的计算
+        player_pos=player_pos.add(Vector3f::new(final_speed_vector.get_x(), 0.0, 0.0));
+        
+        coraxis!(1,minv,minv,minv);
+        coraxis!(1,minv,minv,maxv);
+        coraxis!(1,maxv,minv,minv);
+        coraxis!(1,maxv,minv,maxv);
+        player_pos=player_pos.add(Vector3f::new(0.0, final_speed_vector.get_y(), 0.0));
+        
+        coraxis!(2,minv,minv,minv);
+        coraxis!(2,minv,maxv,minv);
+        coraxis!(2,maxv,minv,minv);
+        coraxis!(2,maxv,maxv,minv);
+        player_pos=player_pos.add(Vector3f::new(0.0, 0.0, final_speed_vector.get_z()));
+
 
         self.offset(final_speed_vector);
         // println!("Player position: {:?}", self.position);
