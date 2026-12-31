@@ -24,8 +24,10 @@ impl TextureManager {
 	    texture_array: Texture2dArray::new(display, vec![RawImage2d::from_raw_rgb(vec![0.0f32,0.0f32,0.0f32],(1,1))]).unwrap()
 	};
 	// 初始化
-	texman.load_texture("dirt.png",Identifier::new("dirt"), display);
-	texman.load_texture("stone.png",Identifier::new("stone"), display);
+	texman.load_texture("textures/block/dirt.png",Identifier::new("dirt"), display);
+	texman.load_texture("textures/block/stone.png",Identifier::new("stone"), display);
+	texman.load_texture("textures/block/grass_block_side.png",Identifier::new("grass_block_side"), display);
+	texman.load_texture("textures/block/grass_block_top.png",Identifier::new("grass_block_top"), display);
 	texman
     }
     pub fn load_texture(&mut self, path:&str, name:Identifier, display:&glium::Display<WindowSurface>){

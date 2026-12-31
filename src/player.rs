@@ -1,9 +1,9 @@
 use core::panic;
-use std::{collections::BTreeMap, ops::{Add, AddAssign}};
+use std::{collections::BTreeMap, ops::{Add, AddAssign}, println};
 
 use glium::winit::{event::KeyEvent, keyboard::{NamedKey, SmolStr}};
 
-use crate::{collision::{AABB, CollisionShape}, entity::Transform, mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f, Vector3i, VectorProduct}, tick::Tickable, world::{BlockState, World}};
+use crate::{collision::{AABB, CollisionShape}, entity::{Gravity, Transform}, mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f, Vector3i, VectorProduct}, tick::Tickable, world::{BlockState, World}};
 
 pub struct Player{
     pub position:Vector3f,
@@ -15,6 +15,16 @@ pub struct Player{
     collision_shape:CollisionShape,
     //
     moving:[bool;6],
+    on_ground:bool,
+}
+impl Gravity for Player {
+    fn get_gravity(&self)->f32 {
+        return 48e-4;
+    }
+
+    fn is_on_ground(&self,world:&World)->bool {
+        return self.on_ground;
+    }
 }
 impl Tickable for Player {
     fn tick(&mut self, world:&World) {
@@ -22,18 +32,29 @@ impl Tickable for Player {
         let up=Vector3f::new(0.0, 1.0, 0.0);
         let right=forward.cross(&up);
 
+        // 添加重力
+        if self.is_on_ground(world) {
+            let v = self.get_velocity();
+            self.set_velocity(Vector3f::new(v.get_x(), 0.0, v.get_z()));
+        }
+        if self.moving[4] && self.is_on_ground(world) {
+            self.add_velocity(up.multiply(0.12));
+        }
+        self.add_velocity(Vector3f::new(0.0, -self.get_gravity(), 0.0));
+
         let mut final_speed_vector=forward
                 .multiply((self.moving[0] as i32-self.moving[2] as i32) as f32)
                 .add(right.multiply((self.moving[1] as i32-self.moving[3] as i32) as f32))
-                .add(up.multiply((self.moving[4] as i32-self.moving[5] as i32) as f32))
-                .multiply(self.get_movement_speed());
+                // .add(up.multiply((self.moving[4] as i32-self.moving[5] as i32) as f32))
+                .multiply(self.get_movement_speed())+self.get_velocity();
         
         // 检查碰撞
         // 分轴检测
         let mut player_pos = self.get_position();
         let step= 1.0f32;
-        fn correct_axis(axis:i32, world: &World, final_speed_vector: &mut Vector3f, player_pos: &mut Vector3f, collision_shape:&CollisionShape, step: f32, aabb_bias: Vector3f){
+        fn correct_axis(axis:i32, world: &World, final_speed_vector: &mut Vector3f, player_pos: &mut Vector3f, collision_shape:&CollisionShape, step: f32, aabb_bias: Vector3f)->bool{
             // x
+            let mut blocked_flag=false;
             let check_part = match axis {
                 0=>final_speed_vector.get_x(),
                 1=>final_speed_vector.get_y(),
@@ -104,6 +125,7 @@ impl Tickable for Player {
                     if blk!=BlockState::AIR {
                         // 有方块阻挡
                         // 减去重叠部分进行修正
+                        blocked_flag=true;
                         let dstblk_pos = if check_part>0.0 {
                             // 正方向
                             match axis {
@@ -149,6 +171,7 @@ impl Tickable for Player {
                     }
                 }
             }
+            return blocked_flag;
         }
         let aabb = self.collision_shape.boxes.get(0).unwrap();
         let maxv= &aabb.max;
@@ -156,7 +179,7 @@ impl Tickable for Player {
         let dir_vectors = vec![Vector3f::new(0.0,1.0,1.0),Vector3f::new(1.0,0.0,1.0),Vector3f::new(1.0,1.0,0.0)];
         macro_rules! coraxis {
             ($dir:literal,$x:ident,$y:ident,$z:ident) => {
-                correct_axis($dir, world, &mut final_speed_vector, &mut player_pos, &self.collision_shape, step, Vector3f::new($x.get_x(),$y.get_y(),$z.get_z()));
+                correct_axis($dir, world, &mut final_speed_vector, &mut player_pos, &self.collision_shape, step, Vector3f::new($x.get_x(),$y.get_y(),$z.get_z()))
             };
         }
         // 检测四个角
@@ -167,10 +190,13 @@ impl Tickable for Player {
         // 模拟移动修正后的距离，用于后面轴的计算
         player_pos=player_pos.add(Vector3f::new(final_speed_vector.get_x(), 0.0, 0.0));
         
-        coraxis!(1,minv,minv,minv);
-        coraxis!(1,minv,minv,maxv);
-        coraxis!(1,maxv,minv,minv);
+        let falling = final_speed_vector.get_y()<0.0;
+        let y_blocked_flag = coraxis!(1,minv,minv,minv)||
+        coraxis!(1,minv,minv,maxv)||
+        coraxis!(1,maxv,minv,minv)||
         coraxis!(1,maxv,minv,maxv);
+        // 判断是否在地上
+        self.on_ground = if y_blocked_flag && falling { true } else { false };
         player_pos=player_pos.add(Vector3f::new(0.0, final_speed_vector.get_y(), 0.0));
         
         coraxis!(2,minv,minv,minv);
@@ -242,7 +268,8 @@ impl Player {
     pub fn new(position:Vector3f, rotation:EulerAngle, speed:f32) -> Self {
         Self { position, rotation, speed, velocity: Vector3f::new(0.0, 0.0, 0.0), moving: [false;6], collision_shape: CollisionShape::single(AABB::new(
                 Vector3f::new(-0.4, -1.6, -0.4),
-                Vector3f::new(0.4, 0.2, 0.4)))
+                Vector3f::new(0.4, 0.2, 0.4))),
+            on_ground: false,
         }
     }
     pub fn consume_keyevent(&mut self, event:KeyEvent){

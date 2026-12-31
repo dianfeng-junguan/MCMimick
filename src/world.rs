@@ -11,6 +11,7 @@ pub enum BlockState {
     AIR,
     DIRT,
     STONE,
+    GRASS_BLOCK
 }
 impl BlockState {
     pub fn get_id(&self) -> Identifier {
@@ -18,6 +19,7 @@ impl BlockState {
             BlockState::DIRT => Identifier::new("dirt"),
             BlockState::STONE => Identifier::new("stone"),
             BlockState::AIR => Identifier::new("air"),
+            BlockState::GRASS_BLOCK => Identifier::new("grass_block")
         }
     }
 }
@@ -62,7 +64,7 @@ impl Chunk {
                 self.height_map[x as usize][z as usize] = height as i32;
                 for y in 0..height {
                     if y == height - 1 {
-                        self.blocks[x as usize][y][z as usize] = BlockState::DIRT;
+                        self.blocks[x as usize][y][z as usize] = BlockState::GRASS_BLOCK;
                     } else {
                         self.blocks[x as usize][y][z as usize] = BlockState::STONE;
                     }

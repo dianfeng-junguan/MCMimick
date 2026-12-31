@@ -1,4 +1,4 @@
-use crate::mathutil::{EulerAngle, Vector3f};
+use crate::{mathutil::{EulerAngle, Vector3f}, world::World};
 
 pub trait Transform {
     fn get_position(&self)->Vector3f;
@@ -18,4 +18,8 @@ pub trait Transform {
     fn get_movement_speed(&self)->f32;
     fn set_movement_speed(&mut self, speed:f32);
     
+}
+pub trait Gravity {
+    fn get_gravity(&self)->f32;
+    fn is_on_ground(&self,world:&World)->bool;
 }

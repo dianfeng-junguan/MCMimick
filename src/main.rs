@@ -194,6 +194,14 @@ fn main() {
             CollisionShape::single(AABB::new(Vector3f::new(0.0, 0.0, 0.0), Vector3f::new(1.0, 1.0, 1.0)))
         )
         .unwrap();
+    app_handler
+        .block_registry
+        .register(
+            Identifier::new("grass_block"),
+            BlockTexture::pillar(Identifier::new("grass_block_top"),Identifier::new("dirt"),Identifier::new("grass_block_side")),
+            CollisionShape::single(AABB::new(Vector3f::new(0.0, 0.0, 0.0), Vector3f::new(1.0, 1.0, 1.0)))
+        )
+        .unwrap();
     // render settings
     app_handler.render_settings.vision_distance=4;
     let mut world = world::World::new();
