@@ -1,18 +1,12 @@
 use core::slice;
 use std::{
-    collections::{BTreeMap, HashMap},
-    fs::OpenOptions,
-    io,
+    collections::{BTreeMap, HashMap}, fs::OpenOptions, io, vec,
 };
 
 use glium::{
-    Depth, DrawParameters, Frame, IndexBuffer, Program, Surface, VertexBuffer, draw_parameters,
-    glutin::{display::Display, surface::WindowSurface},
-    program::Uniform,
-    texture::texture2d,
-    uniforms::{AsUniformValue, MagnifySamplerFilter, MinifySamplerFilter},
+    BackfaceCullingMode, Depth, DrawParameters, Frame, IndexBuffer, Program, Surface, VertexBuffer, draw_parameters, glutin::{display::Display, surface::WindowSurface}, index::PrimitiveType, program::Uniform, texture::texture2d, uniforms::{AsUniformValue, MagnifySamplerFilter, MinifySamplerFilter}, vertex,
 };
-use image::imageops::FilterType::Nearest;
+use image::{Primitive, imageops::FilterType::Nearest};
 
 use crate::{
     MCMimickApp,
@@ -24,6 +18,7 @@ use crate::{
     player::Player,
     registry::BlockRegistry,
     resource::TextureManager,
+    utils::Identifier,
     world::{self, CHUNK_LENGTH, CHUNK_WIDTH, Chunk, World},
 };
 
@@ -128,11 +123,25 @@ impl RenderSettings {
         Self { vision_distance }
     }
 }
+pub struct ShaderRegistry{
+    programs: BTreeMap<Identifier, Program>,
+}
+impl ShaderRegistry {
+    pub fn new()->Self{
+        Self { programs: BTreeMap::new() }
+    }
+    pub fn set_program(&mut self, id: Identifier, program: Program) {
+        self.programs.insert(id, program);
+    }
+    pub fn get_program(&self, id: Identifier) -> Option<&Program> {
+        self.programs.get(&id)
+    }
+}
 /// GameRenderer 负责游戏中全局的渲染管理。它包含:
 /// WorldRenderer: 世界内容的绘制，方块，实体等。
 /// GUIRenderer: gui的绘制
 pub struct GameRenderer {
-    programs: BTreeMap<String, Program>,
+    shader_manager: ShaderRegistry,
     world_renderer: WorldRenderer,
 
     pub display: glium::Display<WindowSurface>,
@@ -140,35 +149,36 @@ pub struct GameRenderer {
 impl GameRenderer {
     pub fn new(display: glium::Display<WindowSurface>) -> Self {
         let mut gr = Self {
-            programs: BTreeMap::new(),
+            shader_manager: ShaderRegistry::new(),
             world_renderer: WorldRenderer::new(),
             display: display,
         };
         // load shaders
-        let vertex_shader_file = OpenOptions::new()
-            .read(true)
-            .open("vsh.glsl")
-            .expect("failed to open the vsh file");
-        let fragment_shader_file = OpenOptions::new()
-            .read(true)
-            .open("fsh.glsl")
-            .expect("failed to open the fsh file");
-        let vertex_shader_src =
-            io::read_to_string(vertex_shader_file).expect("failed to read the vsh file");
-        let fragment_shader_src =
-            io::read_to_string(fragment_shader_file).expect("failed to read the fsh file");
-        let program =
-            Program::from_source(&gr.display, &vertex_shader_src, &fragment_shader_src, None)
-                .expect("failed creating the shader program");
-        gr.set_program("program", program);
+        let shader_names=[
+            "position_color_tex_normal",
+            "position_color"
+        ];
+        for shader in shader_names {
+            let vertex_shader_file = OpenOptions::new()
+                .read(true)
+                .open(String::from("shaders/")+shader+".vsh")
+                .expect("failed to open the vsh file");
+            let fragment_shader_file = OpenOptions::new()
+                .read(true)
+                .open(String::from("shaders/")+shader+".fsh")
+                .expect("failed to open the fsh file");
+            let vertex_shader_src =
+                io::read_to_string(vertex_shader_file).expect("failed to read the vsh file");
+            let fragment_shader_src =
+                io::read_to_string(fragment_shader_file).expect("failed to read the fsh file");
+            let program =
+                Program::from_source(&gr.display, &vertex_shader_src, &fragment_shader_src, None)
+                    .expect("failed creating the shader program");
+            gr.shader_manager.set_program(Identifier::new(shader), program);
+            
+        }
 
         gr
-    }
-    pub fn set_program(&mut self, name: &str, program: Program) {
-        self.programs.insert(name.to_string(), program);
-    }
-    pub fn get_program(&self, name: &str) -> Option<&Program> {
-        self.programs.get(name)
     }
     pub fn update_camera(&mut self, position: Vector3f, direction: Vector3f) {
         self.world_renderer
@@ -190,7 +200,7 @@ impl GameRenderer {
             &mut frame,
             &mut self.display,
             texture_manager,
-            &self.programs,
+            &self.shader_manager,
             block_registry,
             world,
             player,
@@ -207,7 +217,11 @@ struct ChunkBuffer {
     index_buffer: IndexBuffer<u16>,
 }
 impl ChunkBuffer {
-    fn create_buffers(display: &glium::Display<WindowSurface>,verts: &Vec<Vertex>,indices: &Vec<u16>)->(VertexBuffer<Vertex>, IndexBuffer<u16>){
+    fn create_buffers(
+        display: &glium::Display<WindowSurface>,
+        verts: &Vec<Vertex>,
+        indices: &Vec<u16>,
+    ) -> (VertexBuffer<Vertex>, IndexBuffer<u16>) {
         let vertex_buffer =
             glium::VertexBuffer::new(display, &verts).expect("failed creating vertex buffer");
         let index_buffer = IndexBuffer::new(
@@ -216,20 +230,121 @@ impl ChunkBuffer {
             &indices,
         )
         .expect("failed to create index buffer");
-    (vertex_buffer,index_buffer)
+        (vertex_buffer, index_buffer)
     }
-    pub fn new(display: &glium::Display<WindowSurface>,verts: &Vec<Vertex>,indices: &Vec<u16>)->Self{
-        let (vertex_buffer,index_buffer)=Self::create_buffers(display, verts, indices);
-        Self { vertex_buffer, index_buffer }
+    pub fn new(
+        display: &glium::Display<WindowSurface>,
+        verts: &Vec<Vertex>,
+        indices: &Vec<u16>,
+    ) -> Self {
+        let (vertex_buffer, index_buffer) = Self::create_buffers(display, verts, indices);
+        Self {
+            vertex_buffer,
+            index_buffer,
+        }
     }
-    pub fn reload(&mut self,display: &glium::Display<WindowSurface>,verts: &Vec<Vertex>,indices: &Vec<u16>){
-        let (vertex_buffer,index_buffer)=Self::create_buffers(display, verts, indices);
-        self.vertex_buffer=vertex_buffer;
-        self.index_buffer=index_buffer;
+    pub fn reload(
+        &mut self,
+        display: &glium::Display<WindowSurface>,
+        verts: &Vec<Vertex>,
+        indices: &Vec<u16>,
+    ) {
+        let (vertex_buffer, index_buffer) = Self::create_buffers(display, verts, indices);
+        self.vertex_buffer = vertex_buffer;
+        self.index_buffer = index_buffer;
     }
-    pub fn from_buffers(vertex_buffer: VertexBuffer<Vertex>, index_buffer: IndexBuffer<u16>)->Self {
-        
-        Self { vertex_buffer, index_buffer }
+    pub fn from_buffers(
+        vertex_buffer: VertexBuffer<Vertex>,
+        index_buffer: IndexBuffer<u16>,
+    ) -> Self {
+        Self {
+            vertex_buffer,
+            index_buffer,
+        }
+    }
+}
+// 存储各种绘制参数，不包括需要的资源
+pub struct RenderPipeline {
+    pub name: Identifier,
+    pub depth: Depth,
+    pub backface_culling: BackfaceCullingMode,
+    pub vertex_shader: Identifier,
+    pub fragment_shader: Identifier,
+    pub primitive_type: PrimitiveType,
+}
+impl RenderPipeline {
+    pub fn new(
+        name: Identifier,
+        depth: Depth,
+        backface_culling: BackfaceCullingMode,
+        vertex_shader: Identifier,
+        fragment_shader: Identifier,
+        primitive_type: PrimitiveType
+    ) -> Self {
+        Self {
+            name,
+            depth,
+            backface_culling,
+            vertex_shader,
+            fragment_shader,
+            primitive_type,
+        }
+    }
+}
+pub struct SkyBoxRenderer {
+    skybox_renderpipeline: RenderPipeline,
+    verts:Vec<PositionColorTexVertex>,
+    indices:Vec<u16>,
+}
+#[derive(Clone, Copy)]
+struct PositionColorTexVertex{
+    position:[f32;3],
+    color:[f32;4],
+}
+implement_vertex!(PositionColorTexVertex,position,color);
+impl SkyBoxRenderer {
+    pub fn new() -> Self {
+        let sky_color = [0.0,162.0/255.0,232.0/255.0,1.0];
+        Self {
+            skybox_renderpipeline: RenderPipeline::new(
+                Identifier::new("skybox_renderpipeline"),
+                Depth {
+                    test: glium::DepthTest::Overwrite,
+                    write: false,
+                    range: (0.0, 0.0),
+                    clamp: draw_parameters::DepthClamp::NoClamp,
+                },
+                BackfaceCullingMode::CullingDisabled,
+                Identifier::new("position_color"),
+                Identifier::new("position_color"),
+                PrimitiveType::TriangleStrip
+            ),
+            verts: vec![
+                PositionColorTexVertex{ position: [-1.0,-1.0,0.0], color: sky_color },
+                PositionColorTexVertex{ position: [1.0,-1.0,0.0], color: sky_color },
+                PositionColorTexVertex{ position: [-1.0,1.0,0.0], color: sky_color },
+                PositionColorTexVertex{ position: [1.0,1.0,0.0], color: sky_color },
+            ],
+            indices: vec![0,1,2,3],
+        }
+    }
+    pub fn render(&mut self, frame:&mut glium::Frame, display:&glium::Display<WindowSurface>, world:&World, render_settings:&RenderSettings, programs: &ShaderRegistry) {
+        let pipeline = &self.skybox_renderpipeline;
+        let parameter = DrawParameters{
+            depth:pipeline.depth,
+            backface_culling:pipeline.backface_culling,
+            ..Default::default()
+        };
+        let program = programs.get_program(pipeline.vertex_shader.clone()).expect("cannot find shader needed by skybox");
+        let vertex_buffer =
+            glium::VertexBuffer::new(display, &self.verts).expect("failed creating vertex buffer");
+        let index_buffer = IndexBuffer::new(
+            display,
+            pipeline.primitive_type,
+            &self.indices,
+        )
+        .expect("failed to create index buffer");
+        frame.draw(&vertex_buffer, &index_buffer, program, &uniform! {}, &parameter).expect("failed to render skybox");
     }
 }
 /// WorldRenderer 用于绘制世界中的物体
@@ -243,6 +358,7 @@ pub struct WorldRenderer {
     chunk_buffers: HashMap<Vector2i, ChunkBuffer>,
     // light
     light_direction: Vector3f,
+    skybox_renderer: SkyBoxRenderer,
 }
 impl WorldRenderer {
     pub fn new() -> Self {
@@ -252,6 +368,7 @@ impl WorldRenderer {
             world_mesh: WorldMesh::new(),
             light_direction: Vector3f::new(-1.0, -1.0, -1.0).normalize(),
             chunk_buffers: HashMap::new(),
+            skybox_renderer: SkyBoxRenderer::new(),
         }
     }
     pub fn render(
@@ -259,7 +376,7 @@ impl WorldRenderer {
         frame: &mut glium::Frame,
         display: &glium::Display<WindowSurface>,
         texture_manager: &TextureManager,
-        programs: &BTreeMap<String, Program>,
+        programs: &ShaderRegistry,
         block_registry: &BlockRegistry,
         world: &mut World,
         player: &Player,
@@ -267,6 +384,10 @@ impl WorldRenderer {
     ) {
         self.time += 0.01;
 
+        // 渲染天空盒
+        self.skybox_renderer
+            .render(frame, display, world, render_settings, programs);
+        // 渲染地形
         let perspective_matrix = self.camera.get_perspective_matrix(&frame);
         let view_matrix = self.camera.get_view_matrix();
         let textarr = texture_manager
@@ -300,13 +421,16 @@ impl WorldRenderer {
                 (chunk.get_position().get_y() * CHUNK_LENGTH) as f32,
             );
             // 获取对应的chunk buffer
-            let chunk_buffer=self.chunk_buffers.entry(chunk.get_position()).or_insert_with(||{
+            let chunk_buffer = self
+                .chunk_buffers
+                .entry(chunk.get_position())
+                .or_insert_with(|| {
                     // 可能区块还没有上传
                     // 后面不用再上传了
                     chunk.clear_dirty();
                     let verts = chunk.get_verts();
                     let indices = chunk.get_indices();
-                    ChunkBuffer::new(display,verts, indices)
+                    ChunkBuffer::new(display, verts, indices)
                 });
             if chunk.is_dirty() {
                 // 重新上传 来自ChunkMesh的数据到 buffers
@@ -320,7 +444,7 @@ impl WorldRenderer {
                     &chunk_buffer.vertex_buffer,
                     &chunk_buffer.index_buffer,
                     programs
-                        .get("program")
+                        .get_program(Identifier::new("position_color_tex_normal"))
                         .expect("failed to find the shader program"),
                     &uniform! {
                         transform: transform_matrix.to_slice(),
