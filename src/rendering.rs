@@ -1,6 +1,6 @@
 use core::slice;
 use std::{
-    collections::{BTreeMap, HashMap}, fs::OpenOptions, io, vec,
+    collections::{BTreeMap, HashMap}, f32::consts::PI, fs::OpenOptions, io, vec,
 };
 
 use glium::{
@@ -156,7 +156,7 @@ impl GameRenderer {
         // load shaders
         let shader_names=[
             "position_color_tex_normal",
-            "position_color"
+            "position_color_tex"
         ];
         for shader in shader_names {
             let vertex_shader_file = OpenOptions::new()
@@ -300,11 +300,46 @@ pub struct SkyBoxRenderer {
 struct PositionColorTexVertex{
     position:[f32;3],
     color:[f32;4],
+    uv:[f32;2]
 }
-implement_vertex!(PositionColorTexVertex,position,color);
+implement_vertex!(PositionColorTexVertex,position,color,uv);
 impl SkyBoxRenderer {
     pub fn new() -> Self {
         let sky_color = [0.0,162.0/255.0,232.0/255.0,1.0];
+        let mut verts = vec![];
+        let mut inds = vec![];
+        let segment_count = 64;
+        let r = 16.0;
+        // 天空球
+        for la in 0..segment_count {
+            let u1 = la as f32/segment_count as f32;
+            let u2 = (la+1) as f32/segment_count as f32;
+            let theta1 = 2.0*PI*u1;
+            let theta2 = 2.0*PI*u2;
+            for lo in 0..segment_count{
+                let v1 = lo as f32 / segment_count as f32;
+                let v2 = (lo+1) as f32 / segment_count as f32;
+                let phi1 = PI*v1-PI/2.0;
+                let phi2 = PI*v2-PI/2.0;
+                let factor = v1*0.8+(1.0-v1)*1.0;
+                fn sphere_vert(r: f32, u:f32, v:f32, theta: f32, phi: f32, sky_color: [f32; 4], factor: f32)->PositionColorTexVertex{
+                    PositionColorTexVertex{
+                        position: [r*theta.cos()*phi.cos(),r*phi.sin(),r*theta.sin()*phi.cos()],
+                        color: [sky_color[0]*factor,sky_color[1]*factor,sky_color[2]*factor,sky_color[3]],
+                        uv: [u,v],
+                    }
+                }
+                verts.push(sphere_vert(r, u1, v1, theta1, phi1, sky_color, factor));
+                verts.push(sphere_vert(r, u1, v2, theta1, phi2, sky_color, factor));
+                verts.push(sphere_vert(r, u2, v2, theta2, phi2, sky_color, factor));
+                verts.push(sphere_vert(r, u1, v1, theta1, phi1, sky_color, factor));
+                verts.push(sphere_vert(r, u2, v2, theta2, phi2, sky_color, factor));
+                verts.push(sphere_vert(r, u2, v1, theta2, phi1, sky_color, factor));
+                for l in 0..6{
+                    inds.push((la*6*segment_count+lo*6+l) as u16);
+                }
+            }
+        }
         Self {
             skybox_renderpipeline: RenderPipeline::new(
                 Identifier::new("skybox_renderpipeline"),
@@ -315,26 +350,26 @@ impl SkyBoxRenderer {
                     clamp: draw_parameters::DepthClamp::NoClamp,
                 },
                 BackfaceCullingMode::CullingDisabled,
-                Identifier::new("position_color"),
-                Identifier::new("position_color"),
-                PrimitiveType::TriangleStrip
+                Identifier::new("position_color_tex"),
+                Identifier::new("position_color_tex"),
+                PrimitiveType::TrianglesList
             ),
-            verts: vec![
-                PositionColorTexVertex{ position: [-1.0,-1.0,0.0], color: sky_color },
-                PositionColorTexVertex{ position: [1.0,-1.0,0.0], color: sky_color },
-                PositionColorTexVertex{ position: [-1.0,1.0,0.0], color: sky_color },
-                PositionColorTexVertex{ position: [1.0,1.0,0.0], color: sky_color },
-            ],
-            indices: vec![0,1,2,3],
+            verts: verts,
+            indices: inds,
         }
     }
-    pub fn render(&mut self, frame:&mut glium::Frame, display:&glium::Display<WindowSurface>, world:&World, render_settings:&RenderSettings, programs: &ShaderRegistry) {
+    pub fn render(&mut self, frame:&mut glium::Frame, display:&glium::Display<WindowSurface>, world:&World, render_settings:&RenderSettings, programs: &ShaderRegistry, camera:&Camera) {
         let pipeline = &self.skybox_renderpipeline;
         let parameter = DrawParameters{
             depth:pipeline.depth,
             backface_culling:pipeline.backface_culling,
             ..Default::default()
         };
+        let campos = camera.position.clone();
+        let transform = Matrix4f::id().translate(campos.get_x(), campos.get_y(), campos.get_z());
+        let perspective_matrix = camera.get_perspective_matrix(&frame);
+        let view_matrix = camera.get_view_matrix();
+
         let program = programs.get_program(pipeline.vertex_shader.clone()).expect("cannot find shader needed by skybox");
         let vertex_buffer =
             glium::VertexBuffer::new(display, &self.verts).expect("failed creating vertex buffer");
@@ -344,7 +379,11 @@ impl SkyBoxRenderer {
             &self.indices,
         )
         .expect("failed to create index buffer");
-        frame.draw(&vertex_buffer, &index_buffer, program, &uniform! {}, &parameter).expect("failed to render skybox");
+        frame.draw(&vertex_buffer, &index_buffer, program, &uniform! { 
+            transform: transform.to_slice(),
+            perspective: perspective_matrix,
+            view: view_matrix,
+        }, &parameter).expect("failed to render skybox");
     }
 }
 /// WorldRenderer 用于绘制世界中的物体
@@ -386,7 +425,7 @@ impl WorldRenderer {
 
         // 渲染天空盒
         self.skybox_renderer
-            .render(frame, display, world, render_settings, programs);
+            .render(frame, display, world, render_settings, programs, &self.camera);
         // 渲染地形
         let perspective_matrix = self.camera.get_perspective_matrix(&frame);
         let view_matrix = self.camera.get_view_matrix();
