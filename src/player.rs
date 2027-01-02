@@ -1,10 +1,15 @@
 use core::panic;
 use std::{collections::BTreeMap, ops::{Add, AddAssign}, println};
 
-use glium::winit::{event::KeyEvent, keyboard::{NamedKey, SmolStr}};
+use glium::winit::{event::{KeyEvent, MouseButton}, keyboard::{NamedKey, SmolStr}};
 
-use crate::{collision::{AABB, CollisionShape}, entity::{Gravity, Transform}, mathutil::{EulerAngle, Normalizable, ScalarMultiplyDiv, Vector3f, Vector3i, VectorProduct}, tick::Tickable, world::{BlockState, World}};
-
+use crate::{collision::{AABB, CollisionShape}, entity::{Gravity, Transform}, mathutil::{EulerAngle, Normalizable, Raycast, ScalarMultiplyDiv, Vector3f, Vector3i, VectorBetweenSlice, VectorProduct}, tick::Tickable, utils::Direction, world::{BlockState, World}};
+pub struct RaycastHitResult{
+    // 碰到的方块的接触位置
+    pub position:Vector3f,
+    // 碰到的方块位置
+    pub block_pos:Vector3i
+}
 pub struct Player{
     pub position:Vector3f,
     // 绕轴旋转角度
@@ -16,6 +21,8 @@ pub struct Player{
     //
     moving:[bool;6],
     on_ground:bool,
+
+    pub hit_result:Option<RaycastHitResult>
 }
 impl Gravity for Player {
     fn get_gravity(&self)->f32 {
@@ -31,7 +38,17 @@ impl Tickable for Player {
         let forward=self.get_direction().multiply_respectively(Vector3f::new(1.0, 0.0, 1.0)).normalize();
         let up=Vector3f::new(0.0, 1.0, 0.0);
         let right=forward.cross(&up);
-
+        // 计算射线
+        let ray = Raycast{
+            start: self.get_position(),
+            direction: self.get_direction(),
+            max_distance: 6.0,
+        };
+        if let Some(hitres) = world.calc_raycast(&ray){
+            self.hit_result = Some(hitres);
+        }else {
+            self.hit_result = None;
+        }
         // 添加重力
         if self.is_on_ground(world) {
             let v = self.get_velocity();
@@ -270,6 +287,47 @@ impl Player {
                 Vector3f::new(-0.4, -1.6, -0.4),
                 Vector3f::new(0.4, 0.2, 0.4))),
             on_ground: false,
+            hit_result: None
+        }
+    }
+    pub fn get_eye_position(&self)->Vector3f{
+        return self.get_position()+Vector3f::new(0.4,1.6,0.4);
+    }
+    pub fn consume_mouse_button(&mut self, button:MouseButton, world:&mut World){
+        match button {
+            MouseButton::Left=>{
+                // destroy 
+                if let Some(hitres) = self.hit_result.as_ref() {
+                    let pos = hitres.block_pos.clone();
+                    world.set_block(pos.get_x(), pos.get_y(), pos.get_z(), BlockState::AIR);
+                }
+            },
+            MouseButton::Right=>{
+                // build 
+                if let Some(hitres) = self.hit_result.as_ref() {
+                    let pos = hitres.block_pos.clone();
+                    let blockcenter = Vector3f::new(pos.get_x() as f32+0.5, pos.get_y() as f32+0.5, pos.get_z() as f32+0.5);
+                    let touchpos= hitres.position.clone();
+                    // 寻找看向的那一面
+                    let delta = (touchpos - blockcenter).normalize();
+                    let vector = delta.to_slice();
+                    let mut max_dir = 0;
+                    let mut max_direction = if vector[0] > 0.0 { 1i32 } else { -1i32 };
+                    let dirs = [ 1, -1, 2, -2, 3, -3];
+                    for i in 0..3 {
+                        if vector[max_dir].abs() < vector[i].abs() {
+                            max_dir = i;
+                            max_direction = if vector[i] > 0.0 {dirs[i*2]} else {dirs[i*2+1]};
+                        }
+                    }
+                    let mut offset= [0,0,0];
+                    offset[max_direction.abs() as usize-1]=max_direction.signum();
+                    let placepos = pos + Vector3i::from_slice(offset);
+
+                    world.set_block(placepos.get_x(), placepos.get_y(), placepos.get_z(), BlockState::STONE);
+                }
+            },
+            _=>{}
         }
     }
     pub fn consume_keyevent(&mut self, event:KeyEvent){

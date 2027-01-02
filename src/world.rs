@@ -1,9 +1,7 @@
 use std::{collections::BTreeMap, time::Instant};
 
 use crate::{
-    mathutil::{BasicVectorOperations, ScalarMultiplyDiv, Vector2f, Vector2i, Vector3f},
-    noise::perlin_noise_2d,
-    utils::Identifier,
+    mathutil::{BasicVectorOperations, Raycast, ScalarMultiplyDiv, Vector2f, Vector2i, Vector3f, Vector3i}, noise::perlin_noise_2d, player::RaycastHitResult, utils::Identifier,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -84,6 +82,17 @@ impl World {
             dirty_chunks: Vec::new(),
         }
     }
+    pub fn calc_raycast(&self, ray:&Raycast)->Option<RaycastHitResult>{
+        let step = 1e-2;
+        for i in 0..(ray.max_distance/step) as i32{
+            let at = ray.start.clone() + ray.direction.multiply(i as f32*step);
+            let blockpos = Vector3i::new(at.get_x().floor() as i32, at.get_y().floor() as i32, at.get_z().floor() as i32);
+            if self.get_block(blockpos.get_x(), blockpos.get_y(), blockpos.get_z()).unwrap_or(BlockState::AIR) !=BlockState::AIR {
+                return Some(RaycastHitResult { position: at, block_pos: blockpos });
+            }            
+        }
+        None
+    }
     pub fn get_block(&self, x: i32, y: i32, z: i32) -> Option<BlockState> {
         let chunk_x = x.div_euclid(16);
         let chunk_z = z.div_euclid(16);
@@ -131,6 +140,17 @@ impl World {
             chunk.height_map[local_x][local_z]=chunk.height_map[local_x][local_z].max(y);
         }
         self.dirty_chunks.push(Vector2i::new(chunk_x, chunk_z));
+        // 更新相邻区块
+        if local_x == 0 {
+            self.dirty_chunks.push(Vector2i::new(chunk_x-1, chunk_z));
+        }else if local_x == 15 {
+            self.dirty_chunks.push(Vector2i::new(chunk_x+1, chunk_z));
+        }
+        if local_z == 0 {
+            self.dirty_chunks.push(Vector2i::new(chunk_x, chunk_z-1));
+        }else if local_z == 15 {
+            self.dirty_chunks.push(Vector2i::new(chunk_x, chunk_z+1));
+        }
     }
     pub fn get_dirty_chunks(&mut self) -> Vec<Vector2i> {
         self.dirty_chunks

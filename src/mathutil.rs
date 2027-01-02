@@ -596,3 +596,9 @@ impl EulerAngle {
         }
     }
 }
+
+pub struct Raycast{
+    pub start:Vector3f,
+    pub direction:Vector3f,
+    pub max_distance: f32,
+}

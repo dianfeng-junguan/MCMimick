@@ -142,6 +142,11 @@ impl ApplicationHandler<AdditionalEvent> for MCMimickApp {
                         center_x, center_y,
                     ))
                     .expect("failed to recenter the cursor");
+            },
+            WindowEvent::MouseInput { device_id, state, button }=>{
+                if state.is_pressed() {
+                    self.player.consume_mouse_button(button, &mut self.world);
+                }
             }
             _ => {}
         }
